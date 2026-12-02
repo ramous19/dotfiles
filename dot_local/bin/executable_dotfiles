@@ -1,0 +1,343 @@
+#!/usr/bin/env bash
+# dotfiles — day-to-day helper for this chezmoi + mise setup.
+# Run `dotfiles help` for the command list.
+
+set -uo pipefail
+
+YES=0
+DIM=$'\033[2m'; BOLD=$'\033[1m'; BLUE=$'\033[0;34m'; YEL=$'\033[1;33m'
+RED=$'\033[0;31m'; GRN=$'\033[0;32m'; RST=$'\033[0m'
+
+log()  { printf '%s[dotfiles]%s %s\n' "$BLUE" "$RST" "$*"; }
+warn() { printf '%s[dotfiles]%s %s\n' "$YEL" "$RST" "$*" >&2; }
+die()  { printf '%s[dotfiles]%s %s\n' "$RED" "$RST" "$*" >&2; exit 1; }
+have() { command -v "$1" >/dev/null 2>&1; }
+
+usage() {
+  cat <<EOF
+${BOLD}dotfiles${RST} — keep this machine and your dotfiles repo in sync.
+
+${BOLD}USAGE${RST}
+  dotfiles <command> [-y]
+
+${BOLD}COMMANDS${RST}
+  ${GRN}status${RST}      One-glance overview: repo ahead/behind, files you edited in \$HOME
+              that the repo doesn't know about, changes waiting to be applied,
+              and mise tools that are configured but not installed.
+  ${GRN}sync${RST}        Pull the latest dotfiles from the repo and apply them here.
+              Shows incoming commits, lets you pick which files to apply (and warns
+              when it would overwrite a local edit), then runs \`mise install\`
+              for new tools. Use after updating from another machine.
+  ${GRN}save${RST}        Send local changes back to the repo. Lists files you edited in
+              \$HOME, lets you pick which to keep, asks why you changed them (the
+              commit message), commits, and optionally pushes.
+  ${GRN}add-tool${RST} <name>[@version]
+              Install a tool with mise, record it in ~/.config/mise/config.toml,
+              then walk through \`save\` so the repo gets the new line.
+  ${GRN}add-file${RST} <path>
+              Start tracking a new config file (chezmoi add), then \`save\`.
+  ${GRN}doctor${RST}      Health check: git identity, diffnav/delta pager, SSH key, core tools
+              on PATH, and the WSL browser opener.
+  ${GRN}help${RST}        Show this page.
+
+${BOLD}OPTIONS${RST}
+  -y, --yes   Non-interactive: accept every default (select all, answer yes).
+
+${BOLD}TYPICAL FLOWS${RST}
+  Updated the repo on another machine, now sync this one:   dotfiles sync
+  Installed a new tool / tweaked a config file:             dotfiles save
+  Want a tool recorded in one step:                         dotfiles add-tool ripgrep
+EOF
+}
+
+# ─── helpers ────────────────────────────────────────────────────────────────
+need() { have "$1" || die "$1 not found on PATH."; }
+
+# confirm "question" [y|n]  — default answer is the 2nd arg (default y)
+confirm() {
+  local q="$1" def="${2:-y}" a
+  (( YES )) && return 0
+  if have gum && [ -t 1 ]; then
+    if [ "$def" = n ]; then gum confirm --default=false "$q"; else gum confirm "$q"; fi
+    return
+  fi
+  read -rp "$q [$([ "$def" = n ] && echo y/N || echo Y/n)] " a </dev/tty || return 1
+  if [ "$def" = n ]; then [[ $a =~ ^[Yy] ]]; else [[ ! $a =~ ^[Nn] ]]; fi
+}
+
+# pick — read labels on stdin, print the chosen ones (all preselected).
+pick() {
+  local items=() l a
+  mapfile -t items
+  [ "${#items[@]}" -gt 0 ] || return 0
+  if (( YES )); then printf '%s\n' "${items[@]}"; return; fi
+  if have gum && [ -t 1 ]; then
+    gum choose --no-limit --selected='*' --height 15 "${items[@]}"
+    return
+  fi
+  for l in "${items[@]}"; do
+    read -rp "  $l — include? [Y/n] " a </dev/tty || return 1
+    [[ $a =~ ^[Nn] ]] || printf '%s\n' "$l"
+  done
+}
+
+ask_text() { # ask_text "prompt" "default"
+  local v
+  if (( YES )); then printf '%s\n' "$2"; return; fi
+  if have gum && [ -t 1 ]; then
+    v="$(gum input --header "$1" --value "$2" --char-limit 200)" || v=""
+  else
+    read -rp "$1 [$2]: " v </dev/tty || v=""
+  fi
+  printf '%s\n' "${v:-$2}"
+}
+
+SRC=""
+init_src() {
+  need chezmoi
+  SRC="$(chezmoi source-path 2>/dev/null)" || die "chezmoi is not initialised. Run the setup script first."
+  [ -d "$SRC/.git" ] || die "chezmoi source dir $SRC is not a git repo."
+}
+
+# Fills: LOCAL_EDITS (edited in $HOME), PENDING (will change on apply),
+# SCRIPTS (count of scripts that would run), CONFLICTS (both).
+scan_state() {
+  LOCAL_EDITS=(); PENDING=(); CONFLICTS=(); SCRIPTS=0
+  local line a b p
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    a="${line:0:1}"; b="${line:1:1}"; p="${line:3}"
+    if [ "$b" = R ] && [ "$a" = ' ' ]; then SCRIPTS=$((SCRIPTS + 1)); continue; fi
+    [ "$a" != ' ' ] && LOCAL_EDITS+=("$p")
+    [ "$b" != ' ' ] && PENDING+=("$p")
+    [ "$a" != ' ' ] && [ "$b" != ' ' ] && CONFLICTS+=("$p")
+  done < <(chezmoi status 2>/dev/null)
+}
+
+in_list() { local x="$1"; shift; local y; for y in "$@"; do [ "$x" = "$y" ] && return 0; done; return 1; }
+
+is_template() { [[ "$(chezmoi source-path "$HOME/$1" 2>/dev/null)" == *.tmpl ]]; }
+
+git_src() { git -C "$SRC" "$@"; }
+
+# Sets AHEAD / BEHIND vs upstream (after a fetch); 0/0 when no upstream.
+repo_position() {
+  git_src fetch --quiet 2>/dev/null || warn "Could not reach the remote (offline?)."
+  AHEAD=0; BEHIND=0
+  if git_src rev-parse --abbrev-ref '@{u}' >/dev/null 2>&1; then
+    read -r BEHIND AHEAD < <(git_src rev-list --left-right --count '@{u}...HEAD')
+  fi
+}
+
+# ─── status ─────────────────────────────────────────────────────────────────
+cmd_status() {
+  init_src; scan_state; repo_position
+  printf '%sRepo%s   %s  (%s)\n' "$BOLD" "$RST" "$SRC" "$(git_src rev-parse --abbrev-ref HEAD)"
+  printf '        ↓ %s behind   ↑ %s ahead\n' "$BEHIND" "$AHEAD"
+  local dirty; dirty="$(git_src status --porcelain | wc -l)"
+  printf '        %s uncommitted change(s) in the repo\n\n' "$dirty"
+
+  printf '%sEdited in $HOME (not in repo yet → dotfiles save)%s\n' "$BOLD" "$RST"
+  if [ "${#LOCAL_EDITS[@]}" -eq 0 ]; then printf '  %snone%s\n' "$DIM" "$RST"
+  else printf '  %s\n' "${LOCAL_EDITS[@]}"; fi
+
+  printf '\n%sWaiting to be applied (→ dotfiles sync)%s\n' "$BOLD" "$RST"
+  if [ "${#PENDING[@]}" -eq 0 ] && [ "$SCRIPTS" -eq 0 ]; then printf '  %snone%s\n' "$DIM" "$RST"
+  else
+    [ "${#PENDING[@]}" -gt 0 ] && printf '  %s\n' "${PENDING[@]}"
+    [ "$SCRIPTS" -gt 0 ] && printf '  %s install script(s) will run\n' "$SCRIPTS"
+  fi
+
+  if have mise; then
+    local missing; missing="$(mise ls --missing 2>/dev/null | awk 'NF{print $1}' | sort -u)"
+    printf '\n%sMise tools configured but not installed%s\n' "$BOLD" "$RST"
+    if [ -z "$missing" ]; then printf '  %snone%s\n' "$DIM" "$RST"; else sed 's/^/  /' <<<"$missing"; fi
+  fi
+}
+
+# ─── sync ───────────────────────────────────────────────────────────────────
+cmd_sync() {
+  init_src
+  repo_position
+
+  if [ -n "$(git_src status --porcelain)" ]; then
+    warn "The repo has uncommitted changes — run \`dotfiles save\` first if they matter."
+  fi
+
+  if [ "$BEHIND" -gt 0 ]; then
+    log "Incoming from the remote ($BEHIND commit(s)):"
+    git_src log --oneline --no-decorate 'HEAD..@{u}' | sed 's/^/    /'
+    if confirm "Pull these changes?"; then
+      git_src pull --rebase --autostash --quiet || die "Pull failed — resolve it in $SRC and re-run."
+    else
+      warn "Skipping pull; applying what is already in the repo."
+    fi
+  else
+    log "Repo is up to date with the remote."
+  fi
+
+  scan_state
+  if [ "${#PENDING[@]}" -eq 0 ] && [ "$SCRIPTS" -eq 0 ]; then
+    log "Nothing to apply — $HOME already matches the repo."
+  else
+    local labels=() p note
+    for p in "${PENDING[@]}"; do
+      if in_list "$p" "${CONFLICTS[@]}"; then note="you edited this locally — apply will OVERWRITE your edit"
+      else note="changed upstream"; fi
+      labels+=("$p — $note")
+    done
+    local chosen=() line
+    if [ "${#labels[@]}" -gt 0 ]; then
+      log "Files to apply:"
+      mapfile -t chosen < <(printf '%s\n' "${labels[@]}" | pick)
+    fi
+
+    if [ "${#chosen[@]}" -eq "${#labels[@]}" ]; then
+      chezmoi apply || warn "chezmoi apply reported errors."
+    elif [ "${#chosen[@]}" -gt 0 ]; then
+      local targets=()
+      for line in "${chosen[@]}"; do targets+=("$HOME/${line%% — *}"); done
+      chezmoi apply "${targets[@]}" || warn "chezmoi apply reported errors."
+    else
+      log "No files selected."
+    fi
+  fi
+
+  if have mise; then
+    local missing; missing="$(mise ls --missing 2>/dev/null | awk 'NF{print $1}' | sort -u | tr '\n' ' ')"
+    if [ -n "${missing// }" ]; then
+      log "Tools configured but not installed: $missing"
+      confirm "Run \`mise install\`?" && mise install -y
+    fi
+  fi
+  log "Sync done. Open a new shell (exec bash -l) to pick up shell changes."
+}
+
+# ─── save ───────────────────────────────────────────────────────────────────
+cmd_save() {
+  init_src; scan_state
+
+  local addable=() templated=() p
+  for p in "${LOCAL_EDITS[@]}"; do
+    if is_template "$p"; then templated+=("$p"); else addable+=("$p"); fi
+  done
+
+  if [ "${#templated[@]}" -gt 0 ]; then
+    warn "Edited in \$HOME but generated from templates (can't be copied back automatically):"
+    printf '    %s\n' "${templated[@]}" >&2
+    warn "Make those edits in the source with \`chezmoi edit ~/<file>\` instead."
+  fi
+
+  if [ "${#addable[@]}" -gt 0 ]; then
+    log "Files you changed in \$HOME:"
+    local chosen=() line
+    mapfile -t chosen < <(printf '%s\n' "${addable[@]}" | pick)
+    for line in "${chosen[@]}"; do
+      [ -n "$line" ] && chezmoi re-add "$HOME/$line"
+    done
+  else
+    log "No re-addable local edits."
+  fi
+
+  local changes; changes="$(git_src status --porcelain)"
+  if [ -z "$changes" ]; then log "Repo has nothing to commit."; return 0; fi
+
+  log "Changes in the repo:"
+  git_src status --short | sed 's/^/    /'
+  local files default msg
+  files="$(git_src status --porcelain | awk '{print $NF}' | xargs -n1 basename | paste -sd, - | sed 's/,/, /g')"
+  default="update ${files}"
+  confirm "Commit these changes?" || { warn "Left uncommitted."; return 0; }
+  msg="$(ask_text "Why? (commit message)" "$default")"
+  git_src add -A && git_src commit -q -m "$msg" || die "Commit failed."
+  log "Committed: $msg"
+
+  repo_position
+  if [ "$BEHIND" -gt 0 ]; then
+    warn "Remote has $BEHIND newer commit(s); rebasing before push."
+    git_src pull --rebase --autostash --quiet || die "Rebase failed — resolve it in $SRC, then \`git push\`."
+  fi
+  if confirm "Push to the remote?"; then
+    git_src push && log "Pushed." || warn "Push failed — try \`git -C $SRC push\`."
+  fi
+}
+
+# ─── add-tool / add-file ────────────────────────────────────────────────────
+cmd_add_tool() {
+  local tool="${1:-}"
+  [ -n "$tool" ] || die "usage: dotfiles add-tool <name>[@version]"
+  need mise; init_src
+  [[ "$tool" == *@* ]] || tool="$tool@latest"
+  mise use -g "$tool" || die "mise could not install $tool."
+  log "Recorded in ~/.config/mise/config.toml."
+  # mise rewrites the config in place; managed by chezmoi, so re-add it.
+  cmd_save
+}
+
+cmd_add_file() {
+  local f="${1:-}"
+  [ -n "$f" ] || die "usage: dotfiles add-file <path>"
+  [ -e "$f" ] || die "$f does not exist."
+  init_src
+  chezmoi add "$f" || die "chezmoi add failed."
+  cmd_save
+}
+
+# ─── doctor ─────────────────────────────────────────────────────────────────
+cmd_doctor() {
+  local bad=0
+  ok()   { printf '  %s✔%s %s\n' "$GRN" "$RST" "$*"; }
+  fail() { printf '  %s✘%s %s\n' "$RED" "$RST" "$*"; bad=1; }
+
+  printf '%sGit%s\n' "$BOLD" "$RST"
+  local n e pg
+  n="$(git config --global user.name || true)"; e="$(git config --global user.email || true)"
+  [ -n "$n" ] && ok "user.name = $n" || fail "user.name not set (re-run: chezmoi init && chezmoi apply)"
+  [ -n "$e" ] && ok "user.email = $e" || fail "user.email not set"
+  pg="$(git config --global pager.diff || true)"
+  [ "$pg" = diffnav ] && ok "git diff pager = diffnav" || fail "pager.diff is '${pg:-unset}', expected diffnav"
+
+  printf '%sTools on PATH%s\n' "$BOLD" "$RST"
+  local t
+  for t in chezmoi mise starship zoxide fzf gh delta diffnav bat eza rg fd pay-respects gum lazygit; do
+    have "$t" && ok "$t" || fail "$t missing (try: dotfiles sync)"
+  done
+
+  printf '%sSSH%s\n' "$BOLD" "$RST"
+  [ -f "$HOME/.ssh/id_ed25519" ] && ok "\$HOME/.ssh/id_ed25519 exists" || fail "no SSH key (re-run: chezmoi state delete-bucket --bucket=scriptState && chezmoi apply)"
+
+  if [ -n "${WSL_DISTRO_NAME:-}" ] || [ -e /proc/sys/fs/binfmt_misc/WSLInterop ]; then
+    printf '%sWSL%s\n' "$BOLD" "$RST"
+    [ -x "$HOME/.local/bin/wsl-open" ] && ok "wsl-open installed" || fail "wsl-open missing"
+    [[ "${BROWSER:-}" == *wsl-open* ]] && ok "\$BROWSER = $BROWSER" || fail "\$BROWSER is '${BROWSER:-unset}' (open a new shell)"
+    have powershell.exe && ok "Windows interop works" || fail "powershell.exe not reachable — WSL interop disabled?"
+  fi
+
+  if have chezmoi; then
+    printf '%schezmoi%s\n' "$BOLD" "$RST"
+    if chezmoi verify >/dev/null 2>&1; then ok "home matches the repo"; else fail "home differs from the repo (see: dotfiles status)"; fi
+  fi
+  return "$bad"
+}
+
+# ─── dispatch ───────────────────────────────────────────────────────────────
+args=()
+for a in "$@"; do
+  case "$a" in
+    -y|--yes) YES=1 ;;
+    *) args+=("$a") ;;
+  esac
+done
+set -- "${args[@]+"${args[@]}"}"
+
+cmd="${1:-help}"; shift || true
+case "$cmd" in
+  status)            cmd_status ;;
+  sync|update|pull)  cmd_sync ;;
+  save|push)         cmd_save ;;
+  add-tool)          cmd_add_tool "$@" ;;
+  add-file)          cmd_add_file "$@" ;;
+  doctor)            cmd_doctor ;;
+  help|-h|--help)    usage ;;
+  *) warn "Unknown command: $cmd"; echo; usage; exit 2 ;;
+esac
