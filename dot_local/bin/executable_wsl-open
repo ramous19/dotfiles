@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Open a URL/file in the Windows default browser from WSL. Used as $BROWSER.
+# Tries, in order: wslview (wslu) → powershell.exe → explorer.exe.
+# Falls back to printing the URL if Windows interop is unavailable, so
+# `gcloud auth login` etc. still show a link to copy.
+
+target="${1:-}"
+[ -n "$target" ] || { echo "usage: wsl-open <url|path>" >&2; exit 2; }
+
+if command -v wslview >/dev/null 2>&1 && wslview "$target" >/dev/null 2>&1; then
+  exit 0
+fi
+
+# Convert Linux paths to Windows paths; URLs pass through untouched.
+case "$target" in
+  *://*) ;;
+  *) command -v wslpath >/dev/null 2>&1 && target="$(wslpath -w "$target")" ;;
+esac
+
+if command -v powershell.exe >/dev/null 2>&1; then
+  # Single-quote escaping keeps `&` and `%` in OAuth URLs intact.
+  escaped="${target//\'/\'\'}"
+  if powershell.exe -NoProfile -NonInteractive -Command "Start-Process '$escaped'" >/dev/null 2>&1; then
+    exit 0
+  fi
+fi
+
+# explorer.exe returns exit code 1 even on success, so don't check it.
+if command -v explorer.exe >/dev/null 2>&1; then
+  explorer.exe "$target" >/dev/null 2>&1
+  exit 0
+fi
+
+echo "wsl-open: Windows interop unavailable. Open manually: $target" >&2
+exit 1
