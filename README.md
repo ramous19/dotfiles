@@ -47,16 +47,18 @@ exec bash -l
 ├── .chezmoi.toml.tmpl                 # First-run prompts + OS/distro/WSL detection
 ├── .chezmoiignore                     # Repo-meta files to NOT install into $HOME
 ├── .chezmoiscripts/                   # Install hooks (run by `chezmoi apply`)
-│   ├── run_once_before_10-system-packages.sh.tmpl   # apt / pacman + AUR
+│   ├── run_onchange_before_10-system-packages.sh.tmpl   # apt / pacman + AUR
 │   ├── run_once_before_30-mise.sh                   # installs the mise binary
-│   ├── run_once_after_50-mise-tools.sh              # `mise install` + thefuck
-│   ├── run_once_after_60-gh-extensions.sh           # gh-dash, gh-enhance
+│   ├── run_onchange_after_50-mise-tools.sh.tmpl              # `mise install`, removes old thefuck
+│   ├── run_onchange_after_60-gh-extensions.sh           # gh-dash, gh-enhance
 │   ├── run_onchange_after_70-fonts.sh.tmpl          # JetBrainsMono Nerd Font
-│   └── run_once_after_80-git-ssh.sh.tmpl            # interactive git+SSH setup
+│   ├── run_once_after_80-ssh-key.sh.tmpl            # interactive SSH key setup
+│   └── run_onchange_after_85-bashrc-hook.sh.tmpl    # keep-your-bashrc mode hook
 ├── .devcontainer/                     # VS Code Dev Container + Codespaces config
 │   ├── Dockerfile
 │   └── devcontainer.json
-├── dot_bashrc.tmpl                    # → ~/.bashrc        (templated: WSL branch)
+├── dot_bashrc                         # → ~/.bashrc        (skipped if you keep your own)
+├── dot_gitconfig.tmpl                 # → ~/.gitconfig     (identity, delta, diffnav pager)
 ├── dot_bash_logout                    # → ~/.bash_logout
 ├── dot_bash_carapace                  # → ~/.bash_carapace
 ├── dot_profile                        # → ~/.profile
@@ -66,8 +68,10 @@ exec bash -l
 │   ├── mise/config.toml               # → ~/.config/mise/config.toml   (cross-distro tools)
 │   ├── starship.toml.tmpl             # → ~/.config/starship.toml      (gcloud-ADC opt-in)
 │   ├── carapace/.keep                 # placeholder
-│   ├── thefuck/settings.py
+│   ├── tmux/tmux.conf                 # → ~/.config/tmux/tmux.conf
+│   ├── dotfiles/shell.sh.tmpl         # → ~/.config/dotfiles/shell.sh  (tool integrations, typo aliases)
 │   └── gh-dash/config.yml
+├── dot_local/bin/executable_wsl-open  # → ~/.local/bin/wsl-open (WSL → Windows browser)
 ├── setup                              # Bootstrap script (curl-able)
 ├── LICENSE                            # MIT
 └── README.md
@@ -88,9 +92,8 @@ The split between layers is deliberate. Edit the right file when adding a tool:
 
 | Layer                                          | What lives here                                                                                       |
 | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| **`dot_config/mise/config.toml`**              | Almost everything user-space: `node`, `python`, `uv`, `terraform`, `kubectl`, `helm`, `kustomize`, `jq`, `yq`, `fzf`, `zoxide`, `starship`, `carapace`, `gh`, `gum`, `lazygit`, `delta`, `diffnav`. Single source of truth across distros. |
+| **`dot_config/mise/config.toml`**              | Almost everything user-space: `node`, `python`, `uv`, `terraform`, `kubectl`, `helm`, `kustomize`, `jq`, `yq`, `fzf`, `zoxide`, `starship`, `carapace`, `gh`, `gum`, `lazygit`, `delta`, `diffnav`, `pay-respects`. Single source of truth across distros. |
 | **System package manager** (apt / pacman+AUR) | System daemons & base toolchain: `git`, `curl`, `build-essential`, `fontconfig`, `vim`, `tree`, `tmux`, `bash-completion`, `net-tools`, `dnsutils`, `redis-tools`, `docker`, `google-cloud-cli` (+ GKE auth plugin), and `wslu` on WSL. |
-| **`uv tool`**                                  | `thefuck` only — see below.                                                                            |
 | **`gh extension`**                             | `dlvhdr/gh-dash`, `dlvhdr/gh-enhance`.                                                                |
 | **`run_onchange_*` font script**               | JetBrainsMono Nerd Font from the [ryanoasis/nerd-fonts release](https://github.com/ryanoasis/nerd-fonts/releases). |
 
@@ -99,12 +102,12 @@ Version policy in `mise/config.toml`: infra tools (`terraform`, `kubectl`,
 break Terraform state compatibility or cause kubectl/helm API skew against live
 clusters. Everything else tracks `latest`.
 
-### Why `thefuck` is special
+### `fuck` is pay-respects
 
-Upstream `thefuck` is unmaintained and imports `distutils.spawn`, which was
-removed in Python 3.12. A plain `pip`/`uv`/`pipx` install therefore crashes on
-import. `50-mise-tools.sh` installs it with `uv tool install --python 3.11`,
-which gives it a private interpreter that still ships `distutils`.
+`thefuck` is unmaintained and breaks on Python ≥ 3.12, so command correction is
+now [`pay-respects`](https://github.com/iffse/pay-respects) (a native Rust
+binary from mise — fast start-up, no instant-mode hack needed). The `fuck`
+alias is unchanged. The setup script removes a leftover `uv tool` thefuck.
 
 ### Migrating off Homebrew
 
@@ -138,7 +141,7 @@ mise install        # installs the new tool
 
 If the tool is a system daemon (docker-style) or needs OS integration (shell
 completion engine, etc.), add it to
-[`.chezmoiscripts/run_once_before_10-system-packages.sh.tmpl`](.chezmoiscripts/run_once_before_10-system-packages.sh.tmpl)
+[`.chezmoiscripts/run_onchange_before_10-system-packages.sh.tmpl`](.chezmoiscripts/run_onchange_before_10-system-packages.sh.tmpl)
 under the appropriate `{{ if eq .distro "…" }}` branch.
 
 ## Highlights
@@ -155,16 +158,34 @@ under the appropriate `{{ if eq .distro "…" }}` branch.
 - **GitHub UX**: `gh` CLI with `gh-dash` (PR/issue dashboard) and
   `gh-enhance` (PR review TUI bound to `T`).
 - **K8s**: `kubectl` + `helm` + `kustomize` (all via mise — no snap needed).
-- **Terminal extras**: `thefuck` (command correction → `fuck`),
+- **Terminal extras**: `pay-respects` (command correction → `fuck`),
   `gum` (interactive prompts), `delta` (git diff viewer), `diffnav`
   (git diff TUI), `lazygit`.
+- **Modern CLI**: `ls`/`ll`/`la`/`l` are functions around `eza`, `cat` wraps
+  `bat` (plain output when piped), `rg` ([ripgrep](https://github.com/BurntSushi/ripgrep))
+  is used directly — it is *not* a grep drop-in (recursive, .gitignore-aware,
+  different flags), so `grep` is left alone. `fd` is a faster, friendlier
+  `find` and also feeds fzf. Use `command ls` / `command cat` for the originals.
+- **Git**: modern defaults (histogram diffs, rerere, `push.autoSetupRemote`,
+  branch sorting), `co/br/ci/st` aliases, and `gh` as the HTTPS credential helper.
+  Shell shortcuts: `g`, `gcm`, `gcam`, `gcad`, `d` (docker), `t` (tmux), `..`,
+  `lt` (eza tree), `ff`/`eff` (fzf + bat preview), `open` (xdg-open / Windows browser on WSL).
+- **tmux**: portable `~/.config/tmux/tmux.conf` (prefix `Ctrl-Space`, vi copy mode,
+  Alt-based window/pane keys, mouse, minimal theme).
 - **Python**: `python` + [`uv`](https://docs.astral.sh/uv/) via mise.
 
 ## Customization
 
 [`.chezmoi.toml.tmpl`](.chezmoi.toml.tmpl) prompts on first init for:
 
-- `gitName`, `gitEmail` — seeded into `git config --global`.
+- `gitName`, `gitEmail` — rendered into `~/.gitconfig` (which also sets
+  `git diff` to open in `diffnav` and other output through `delta`).
+- `gitPull` — `ff` (fast-forward only, safest; default), `rebase` (replay local
+  commits on top of the remote, linear history, rewrites local commits) or `merge`
+  (merge commit on divergence, preserves history). Written to `pull.*` in `~/.gitconfig`.
+- `manageBashrc` — `false` keeps your own `~/.bashrc`: chezmoi then only
+  installs `~/.config/dotfiles/shell.sh` (mise, starship, zoxide, fzf, carapace,
+  fuck, typo aliases) and appends a one-line hook to your bashrc.
 - `enableGcloudAdc` — when `true`, the starship prompt displays the email
   from `~/.config/gcloud/application_default_credentials.json`.
   **Default: `false`** to avoid leaking service-account emails in
@@ -173,8 +194,8 @@ under the appropriate `{{ if eq .distro "…" }}` branch.
 It also auto-detects:
 
 - `isWSL` — via `WSL_DISTRO_NAME` env or `/proc/sys/fs/binfmt_misc/WSLInterop`.
-  When true, `~/.bashrc` exports `BROWSER=wslview` so `gcloud auth` etc.
-  open in the Windows browser.
+  When true, `$BROWSER` is `~/.local/bin/wsl-open` (wslview → PowerShell →
+  explorer.exe fallbacks) so `gcloud auth login` etc. open in the Windows browser.
 - `distro` — `ubuntu` / `debian` / `arch` / `darwin`. Used by the system-
   packages script to pick `apt` vs `pacman+yay` vs Homebrew.
 
@@ -185,6 +206,20 @@ chezmoi init        # re-prompts; existing answers can be edited in ~/.config/ch
 ```
 
 ## Day-to-day
+
+The `dotfiles` command (installed to `~/.local/bin`) wraps the chezmoi + mise
+workflow; run `dotfiles help` for the full list:
+
+```bash
+dotfiles status            # repo ahead/behind, local edits, pending applies, missing tools
+dotfiles sync              # pull from the repo, pick files to apply, mise install
+dotfiles save              # pick local edits to keep, give a reason, commit + push
+dotfiles add-tool ripgrep  # mise use -g + save
+dotfiles add-file ~/.foo   # chezmoi add + save
+dotfiles doctor            # health check (git, diffnav, SSH, tools, WSL browser)
+```
+
+Underlying commands, if you prefer them:
 
 ```bash
 chezmoi edit ~/.bashrc          # edit a managed file (opens source)
