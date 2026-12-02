@@ -13,7 +13,10 @@ warn() { printf '\033[1;33m[gh-ext]\033[0m %s\n' "$*" >&2; }
 if ! command -v gh >/dev/null 2>&1; then
   MISE="$(command -v mise || echo "$HOME/.local/bin/mise")"
   GH="$([ -x "$MISE" ] && "$MISE" which gh 2>/dev/null || true)"
-  [ -x "$GH" ] && export PATH="$(dirname "$GH"):$PATH"
+  if [ -x "$GH" ]; then
+    GH_DIR="$(dirname "$GH")"
+    export PATH="$GH_DIR:$PATH"
+  fi
 fi
 
 if ! command -v gh >/dev/null 2>&1; then

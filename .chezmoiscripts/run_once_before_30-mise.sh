@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install the mise (https://mise.jdx.dev) binary — nothing else.
 #
-# Tools are provisioned later by run_once_after_50-mise-tools.sh.
+# Tools are provisioned later by run_onchange_after_50-mise-tools.sh.tmpl.
 #
 # Why the split: `run_once_before_*` scripts execute before chezmoi writes any
 # files, so ~/.config/mise/config.toml does not exist yet at this point.
