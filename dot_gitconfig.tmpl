@@ -1,0 +1,80 @@
+# ~/.gitconfig — managed by chezmoi.
+# Machine-local overrides (e.g. SSH url rewrites) go in ~/.gitconfig.local.
+
+[user]
+{{- if .gitName }}
+	name = {{ .gitName }}
+{{- end }}
+{{- if .gitEmail }}
+	email = {{ .gitEmail }}
+{{- end }}
+
+[init]
+	defaultBranch = main
+
+[pull]
+{{- $pull := "ff" }}
+{{- if hasKey . "gitPull" }}{{ $pull = .gitPull }}{{ end }}
+{{- if eq $pull "rebase" }}
+	rebase = true
+{{- else if eq $pull "merge" }}
+	rebase = false
+	ff = true
+{{- else }}
+	ff = only
+{{- end }}
+
+[push]
+	autoSetupRemote = true   # first `git push` creates the upstream branch
+
+[diff]
+	algorithm = histogram    # clearer diffs on moved/edited lines
+	colorMoved = plain       # highlight moved blocks
+	mnemonicPrefix = true    # c/ i/ w/ prefixes instead of a/ b/
+
+[commit]
+	verbose = true           # show the diff in the commit message editor
+
+[branch]
+	sort = -committerdate    # most recently used branches first
+
+[tag]
+	sort = -version:refname
+
+[column]
+	ui = auto
+
+[rerere]
+	enabled = true           # remember conflict resolutions
+	autoupdate = true
+
+[alias]
+	co = checkout
+	br = branch
+	ci = commit
+	st = status
+
+[credential "https://github.com"]
+	helper =
+	helper = !gh auth git-credential
+
+[credential "https://gist.github.com"]
+	helper =
+	helper = !gh auth git-credential
+
+[core]
+	pager = delta
+
+[interactive]
+	diffFilter = delta --color-only
+
+[delta]
+	navigate = true
+	line-numbers = true
+
+# `git diff` opens in the diffnav TUI; everything else uses delta.
+[pager]
+	diff = diffnav
+
+[include]
+	path = ~/.gitconfig.local

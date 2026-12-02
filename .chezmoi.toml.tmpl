@@ -6,6 +6,18 @@
 {{- $gitEmail := promptStringOnce . "gitEmail" "Email for git commits" "" -}}
 {{- $enableGcloudAdc := promptBoolOnce . "enableGcloudAdc" "Show gcloud ADC account in starship prompt? (leaks service-account email in screenshots)" false -}}
 
+
+{{- $gitPull := promptChoiceOnce . "gitPull" `What should "git pull" do when your branch and the remote have both moved?
+  ff     - fast-forward only. Pull succeeds only if your branch has no local commits the
+           remote lacks; otherwise it stops and you decide. Never creates merge commits or
+           rewrites history. Safest.
+  rebase - replay your local commits on top of the remote ones. Keeps a straight, linear
+           history, but rewrites your local commits (new hashes). Conflicts are resolved
+           commit by commit.
+  merge  - create a merge commit joining both histories. Preserves exactly what happened,
+           but adds a merge commit to the log on every divergent pull.
+Choice` (list "ff" "rebase" "merge") "ff" -}}
+
 {{- /* WSL detection: env var first (fast), then /proc fallback. */ -}}
 {{- $isWSL := false -}}
 {{- if env "WSL_DISTRO_NAME" -}}
@@ -26,6 +38,7 @@
     gitName         = {{ $gitName | quote }}
     gitEmail        = {{ $gitEmail | quote }}
     enableGcloudAdc = {{ $enableGcloudAdc }}
+    gitPull         = {{ $gitPull | quote }}
     isWSL           = {{ $isWSL }}
     distro          = {{ $distro | quote }}
 

@@ -72,12 +72,21 @@ apply_dotfiles() {
   fi
 }
 
+# `curl … | bash` leaves stdin as the pipe, which makes chezmoi scripts think
+# they are non-interactive and silently skip their prompts. Reattach the tty.
+reattach_tty() {
+  if [ ! -t 0 ] && [ -r /dev/tty ] && : </dev/tty 2>/dev/null; then
+    exec </dev/tty
+  fi
+}
+
 main() {
   echo ""
   echo "╔══════════════════════════════════════════╗"
   echo "║       Dotfiles Bootstrap (chezmoi)       ║"
   echo "╚══════════════════════════════════════════╝"
   echo ""
+  reattach_tty
   ensure_prereqs
   install_chezmoi
   apply_dotfiles
