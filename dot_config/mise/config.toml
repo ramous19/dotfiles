@@ -13,7 +13,7 @@
 # Tools come from mise's built-in registry (aqua / github backends under the
 # hood) so this same config works on Ubuntu, WSL, Arch, and macOS.
 #
-# NOT managed here — see .chezmoiscripts/run_once_before_10-system-packages.sh.tmpl
+# NOT managed here — see .chezmoiscripts/run_onchange_before_10-system-packages.sh.tmpl
 # for docker, gcloud, git, vim, tmux and friends (system daemons / OS
 # integration that a user-space version manager has no business owning).
 
@@ -21,7 +21,7 @@
 # ── Language runtimes
 node   = "lts"
 python = "3.14"
-uv     = "latest"   # pip/pipx replacement; also used to install thefuck
+uv     = "latest"   # pip/pipx replacement
 
 # ── Cloud / infra
 # Pinned to a major.minor line: an unattended major bump breaks Terraform
@@ -33,6 +33,7 @@ kustomize = "latest"
 
 # ── Shell tooling
 starship   = "latest"
+shellcheck = "latest"
 fzf        = "latest"
 zoxide     = "latest"
 jq         = "latest"
@@ -45,6 +46,12 @@ gh         = "latest"
 gum        = "latest"
 lazygit    = "latest"
 delta      = "latest"   # git diff syntax highlighter (dandavison/delta)
+bat        = "latest"   # cat with syntax highlighting (aliased to cat)
+eza        = "latest"   # modern ls (wrapped by ls/ll/la/l functions)
+ripgrep    = "latest"   # `rg` — fast recursive search (not a grep drop-in)
+fd         = "latest"   # friendlier `find`; also feeds fzf
+
+"aqua:iffse/pay-respects" = "latest" # `fuck` command correction (maintained successor to thefuck)
 
 # Not in the mise registry — pulled straight from GitHub releases.
 "github:dlvhdr/diffnav" = "latest"   # git diff TUI
