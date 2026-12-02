@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Keep-your-own-bashrc mode: append a one-line hook to ~/.bashrc that sources
+# the tool integrations. Idempotent; chezmoi re-runs it if this file changes.
+{{ if and (hasKey . "manageBashrc") (not .manageBashrc) -}}
+set -euo pipefail
+
+BASHRC="$HOME/.bashrc"
+MARK="# >>> dotfiles tools >>>"
+
+touch "$BASHRC"
+if ! grep -qF "$MARK" "$BASHRC"; then
+  cat >> "$BASHRC" <<'EOF'
+
+# >>> dotfiles tools >>>
+[ -f ~/.config/dotfiles/shell.sh ] && . ~/.config/dotfiles/shell.sh
+# <<< dotfiles tools <<<
+EOF
+  printf '\033[0;34m[bashrc-hook]\033[0m Added tool hook to %s\n' "$BASHRC"
+fi
+{{ end -}}

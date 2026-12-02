@@ -6,6 +6,7 @@
 {{- $gitEmail := promptStringOnce . "gitEmail" "Email for git commits" "" -}}
 {{- $enableGcloudAdc := promptBoolOnce . "enableGcloudAdc" "Show gcloud ADC account in starship prompt? (leaks service-account email in screenshots)" false -}}
 
+{{- $manageBashrc := promptBoolOnce . "manageBashrc" "Let chezmoi manage your whole ~/.bashrc? (no = keep yours, only add the tool integrations)" true -}}
 
 {{- $gitPull := promptChoiceOnce . "gitPull" `What should "git pull" do when your branch and the remote have both moved?
   ff     - fast-forward only. Pull succeeds only if your branch has no local commits the
@@ -39,6 +40,7 @@ Choice` (list "ff" "rebase" "merge") "ff" -}}
     gitEmail        = {{ $gitEmail | quote }}
     enableGcloudAdc = {{ $enableGcloudAdc }}
     gitPull         = {{ $gitPull | quote }}
+    manageBashrc    = {{ $manageBashrc }}
     isWSL           = {{ $isWSL }}
     distro          = {{ $distro | quote }}
 

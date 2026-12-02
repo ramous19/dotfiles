@@ -1,0 +1,121 @@
+# ~/.config/dotfiles/shell.sh — managed by chezmoi
+# Tool integrations only (PATH, mise, starship, zoxide, fzf, carapace, fuck,
+# typo aliases). Sourced from ~/.bashrc — either the one chezmoi manages, or
+# your own when you chose to keep it (see `manageBashrc` in .chezmoi.toml.tmpl).
+
+case $- in
+  *i*) ;;
+    *) return 0;;
+esac
+
+# ─── User-local bin ──────────────────────────────────────────────────────────
+# Home for mise, chezmoi, and uv-installed tools. ~/.profile also adds it, but
+# only for login shells — this covers plain `bash`.
+case ":$PATH:" in
+  *":$HOME/.local/bin:"*) ;;
+  *) PATH="$HOME/.local/bin:$PATH" ;;
+esac
+{{ if .isWSL }}
+# ─── WSL: open browser-driven flows (gcloud auth, gh auth login) in Windows ──
+# wsl-open tries wslview, then PowerShell, then explorer.exe.
+if [ -x "$HOME/.local/bin/wsl-open" ]; then
+  export BROWSER="$HOME/.local/bin/wsl-open"
+fi
+{{ end }}
+# ─── mise — polyglot runtime / tool version manager ──────────────────────────
+# Homebrew is deliberately NOT sourced: `brew shellenv` prepends to PATH and
+# would shadow the mise-managed tools. See the README.
+if command -v mise >/dev/null 2>&1; then
+  eval "$(mise activate bash)"
+elif [ -x "$HOME/.local/bin/mise" ]; then
+  eval "$("$HOME/.local/bin/mise" activate bash)"
+fi
+
+# ─── Starship prompt ─────────────────────────────────────────────────────────
+if command -v starship >/dev/null 2>&1; then
+  eval "$(starship init bash)"
+fi
+
+# ─── zoxide (smart cd) ───────────────────────────────────────────────────────
+if command -v zoxide >/dev/null 2>&1; then
+  eval "$(zoxide init bash --cmd cd)"
+fi
+
+# fd honours .gitignore and is much faster than find for fzf's file lists.
+if command -v fd >/dev/null 2>&1; then
+  export FZF_DEFAULT_COMMAND='fd --type f --hidden --exclude .git'
+  export FZF_CTRL_T_COMMAND="$FZF_DEFAULT_COMMAND"
+fi
+
+# ─── fzf key-bindings ────────────────────────────────────────────────────────
+# mise ships fzf as a bare binary, so `fzf --bash` is the only portable way to
+# get Ctrl-R / Ctrl-T / Alt-C. Carapace is sourced after this and still owns
+# tab completion.
+if command -v fzf >/dev/null 2>&1; then
+  eval "$(fzf --bash)"
+elif [ -f /usr/share/doc/fzf/examples/key-bindings.bash ]; then
+  source /usr/share/doc/fzf/examples/key-bindings.bash   # Debian/Ubuntu package
+elif [ -f /usr/share/fzf/key-bindings.bash ]; then
+  source /usr/share/fzf/key-bindings.bash                # Arch package
+fi
+
+# ─── Carapace shell completion ───────────────────────────────────────────────
+[ -f ~/.bash_carapace ] && source ~/.bash_carapace
+
+# ─── pay-respects — command correction (maintained successor to thefuck) ─────
+# Native binary, so no Python start-up cost on every prompt.
+if command -v pay-respects >/dev/null 2>&1; then
+  eval "$(pay-respects bash --alias fuck)"
+fi
+
+# ─── Modern replacements (only when installed) ───────────────────────────────
+# Functions, not aliases, so scripts and `command ls` keep the real tools.
+# The default aliases from ~/.bashrc must go first, or bash expands them
+# before it ever sees the function name.
+if command -v eza >/dev/null 2>&1; then
+  unalias ls ll la l 2>/dev/null
+fi
+if command -v eza >/dev/null 2>&1; then
+  ls() { eza --group-directories-first --icons=auto "$@"; }
+  ll() { eza -lah --group-directories-first --git --icons=auto "$@"; }
+  la() { eza -a --group-directories-first --icons=auto "$@"; }
+  l()  { eza -1 --group-directories-first --icons=auto "$@"; }
+fi
+if command -v bat >/dev/null 2>&1; then
+  # bat prints plain text (like cat) when piped, so pipelines are unaffected.
+  cat() { command bat --paging=never "$@"; }
+fi
+# ─── Navigation, git & tool shortcuts ────────────────────────────────────────
+alias ..='cd ..'
+alias ...='cd ../..'
+alias ....='cd ../../..'
+alias g='git'
+alias gcm='git commit -m'
+alias gcam='git commit -a -m'
+alias gcad='git commit -a --amend'
+alias d='docker'
+alias t='tmux attach || tmux new -s Work'
+if command -v eza >/dev/null 2>&1; then
+  alias lt='eza --tree --level=2 --long --icons --git'
+fi
+if command -v bat >/dev/null 2>&1; then
+  # fzf file picker with a bat preview; `eff` opens the pick in $EDITOR.
+  alias ff="fzf --preview 'bat --style=numbers --color=always {}'"
+  alias eff='$EDITOR "$(ff)"'
+  export MANROFFOPT="-c"
+  export MANPAGER="sh -c 'col -bx | bat -l man -p'"
+fi
+{{ if .isWSL -}}
+open() ( "$HOME/.local/bin/wsl-open" "$@" >/dev/null 2>&1 & )
+{{- else -}}
+open() ( xdg-open "$@" >/dev/null 2>&1 & )
+{{- end }}
+
+# ─── Aliases ─────────────────────────────────────────────────────────────────
+# typos
+alias terrafrom='terraform'
+alias terrrafrom='terraform'
+alias terrafomr='terraform'
+alias conosle='console'
+alias appply='apply'
+alias glcodu='gcloud'
