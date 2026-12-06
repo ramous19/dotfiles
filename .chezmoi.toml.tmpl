@@ -33,6 +33,17 @@ Choice` (list "ff" "rebase" "merge") "ff" -}}
 {{-   $distro = "darwin" -}}
 {{- else if eq .chezmoi.os "linux" -}}
 {{-   $distro = .chezmoi.osRelease.id -}}
+{{- /* Derivatives (Omarchy, EndeavourOS, Mint, Pop!_OS, Kali…) map to their base via ID_LIKE. */ -}}
+{{-   $like := printf " %s " (.chezmoi.osRelease.idLike | default "") -}}
+{{-   if and (ne $distro "ubuntu") (ne $distro "debian") (ne $distro "arch") -}}
+{{-     if contains " ubuntu " $like -}}
+{{-       $distro = "ubuntu" -}}
+{{-     else if contains " debian " $like -}}
+{{-       $distro = "debian" -}}
+{{-     else if contains " arch " $like -}}
+{{-       $distro = "arch" -}}
+{{-     end -}}
+{{-   end -}}
 {{- end -}}
 
 [data]
