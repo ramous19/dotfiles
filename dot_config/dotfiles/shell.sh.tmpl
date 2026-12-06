@@ -119,3 +119,28 @@ alias terrafomr='terraform'
 alias conosle='console'
 alias appply='apply'
 alias glcodu='gcloud'
+
+# ─── Weekly dotfiles update notice ───────────────────────────────────────────
+# Sundays only, at most once per day, one line, and only if the repo has news.
+# Silence it with `dotfiles notice off` (re-enable with `dotfiles notice on`).
+__dotfiles_notice() {
+  local st="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles" today src behind
+  [ -e "$st/notice-off" ] && return 0
+  [ "$(date +%u)" = 7 ] || return 0
+  today="$(date +%F)"
+  [ "$(cat "$st/notice-last" 2>/dev/null)" = "$today" ] && return 0
+  command -v chezmoi >/dev/null 2>&1 || return 0
+  mkdir -p "$st" && echo "$today" > "$st/notice-last"
+  src="$(chezmoi source-path 2>/dev/null)" || return 0
+  [ -d "$src/.git" ] || return 0
+  timeout 3 git -C "$src" fetch -q 2>/dev/null || return 0
+  behind="$(git -C "$src" rev-list --count 'HEAD..@{u}' 2>/dev/null || echo 0)"
+  if [ "${behind:-0}" -gt 0 ]; then
+    printf '\033[0;34mdotfiles:\033[0m %s update(s) available — run \033[1mdotfiles sync\033[0m  \033[2m(weekly notice; turn off: dotfiles notice off)\033[0m\n' "$behind"
+  fi
+}
+__dotfiles_notice
+unset -f __dotfiles_notice
+
+# ─── Machine-local overrides (never synced) ──────────────────────────────────
+[ -f ~/.bashrc.local ] && . ~/.bashrc.local
