@@ -35,6 +35,19 @@ This will:
 When it finishes it prints a short `dotfiles` cheat-sheet and starts a fresh
 login shell (`exec bash -l`) automatically. Set `SETUP_NO_EXEC=1` to skip that.
 
+**Machine-only tweaks:** put anything specific to one machine (extra aliases,
+work PATH entries…) in `~/.bashrc.local`. It is sourced last and is never synced
+or overwritten.
+
+**Already have a machine set up?** Don't run the full setup; add only what you
+want (existing files are backed up first):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ramous19/dotfiles/main/setup | bash -s -- --existing
+# or, once the dotfiles command is installed:
+dotfiles init
+```
+
 ## Repository structure
 
 ```
@@ -243,7 +256,37 @@ dotfiles save              # pick local edits to keep, give a reason, commit + p
 dotfiles add-tool ripgrep  # mise use -g + save
 dotfiles add-file ~/.foo   # chezmoi add + save
 dotfiles doctor            # health check (git, diffnav, SSH, tools, WSL browser)
+dotfiles init              # add tools/configs to a machine you already use (pick what)
+dotfiles notice off        # silence the weekly update notice (on = bring it back)
+dotfiles reset             # undo what the dotfiles set up (asks first)
 ```
+
+### Weekly update notice
+
+On Sundays, at most once a day, a new shell checks the repo and prints a single
+line if there are updates (`dotfiles: 2 update(s) available — run dotfiles sync`).
+It never blocks (3-second network timeout) and is silent when you are up to date.
+Turn it off with `dotfiles notice off`, back on with `dotfiles notice on`.
+
+### Backups
+
+Anything `setup`, `dotfiles sync` or `dotfiles init` would overwrite is first
+copied to `~/.local/state/dotfiles/backups/<timestamp>/` (kept 30 days). The
+very first copy of each file (what the machine had before) is also kept in
+`~/.local/state/dotfiles/originals/`.
+
+### Reset
+
+`dotfiles reset` asks for a level and requires typing `reset` (even with `-y`):
+
+- **safe** — restores your original files (or removes ones that did not exist
+  before), removes the hook from `~/.bashrc`, `~/.gitconfig.local` and the notice
+  state. Keeps `~/.gitconfig`, SSH keys, installed tools and system packages.
+- **full** — also uninstalls this repo's mise tools (separate confirmation) and
+  removes `~/.config/chezmoi` and the local clone.
+
+It never touches SSH keys, git identity, system packages or Docker. A copy of the
+files as they were just before the reset is saved under `backups/pre-reset-*`.
 
 Underlying commands, if you prefer them:
 

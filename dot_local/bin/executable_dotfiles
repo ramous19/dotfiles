@@ -38,10 +38,26 @@ ${BOLD}COMMANDS${RST}
               Start tracking a new config file (chezmoi add), then \`save\`.
   ${GRN}doctor${RST}      Health check: git identity, diffnav/delta pager, SSH key, core tools
               on PATH, and the WSL browser opener.
+  ${GRN}init${RST}        Add these dotfiles to a machine you ALREADY use. Pick what you want
+              (shell tools, git config, tmux, vim, starship, individual CLI tools…);
+              nothing else is touched and replaced files are backed up first.
+  ${GRN}notice${RST} [on|off|status]
+              The weekly (Sundays) one-line "dotfiles updates available" message
+              shown when you open a terminal. \`dotfiles notice off\` silences it,
+              \`dotfiles notice on\` brings it back.
+  ${GRN}reset${RST}       Undo what these dotfiles set up. Asks which level (safe / full),
+              requires you to type "reset", then confirms each step. Never touches
+              your SSH keys, git identity, system packages or Docker.
   ${GRN}help${RST}        Show this page.
 
 ${BOLD}OPTIONS${RST}
   -y, --yes   Non-interactive: accept every default (select all, answer yes).
+              Never skips the typed confirmation of \`reset\`.
+
+${BOLD}GOOD TO KNOW${RST}
+  ~/.bashrc.local   Machine-only shell tweaks; sourced last, never synced.
+  Backups           Files that sync/init/reset replace are copied to
+                    ~/.local/state/dotfiles/backups/<timestamp>/ (kept 30 days).
 
 ${BOLD}TYPICAL FLOWS${RST}
   Updated the repo on another machine, now sync this one:   dotfiles sync
@@ -65,20 +81,31 @@ confirm() {
   if [ "$def" = n ]; then [[ $a =~ ^[Yy] ]]; else [[ ! $a =~ ^[Nn] ]]; fi
 }
 
-# pick — read labels on stdin, print the chosen ones (all preselected).
+# pick — read labels on stdin, print the chosen ones.
+# All preselected, unless PICK_NONE=1 (then nothing is, and -y selects nothing).
 pick() {
-  local items=() l a
+  local items=() l a sel=(--selected='*')
   mapfile -t items
   [ "${#items[@]}" -gt 0 ] || return 0
-  if (( YES )); then printf '%s\n' "${items[@]}"; return; fi
+  [ "${PICK_NONE:-0}" = 1 ] && sel=()
+  if (( YES )); then
+    [ "${PICK_NONE:-0}" = 1 ] || printf '%s\n' "${items[@]}"
+    return
+  fi
   if have gum && [ -t 1 ]; then
-    gum choose --no-limit --selected='*' --height 15 "${items[@]}"
+    gum choose --no-limit "${sel[@]}" --height 15 "${items[@]}"
     return
   fi
   for l in "${items[@]}"; do
-    read -rp "  $l — include? [Y/n] " a </dev/tty || return 1
-    [[ $a =~ ^[Nn] ]] || printf '%s\n' "$l"
+    if [ "${PICK_NONE:-0}" = 1 ]; then
+      read -rp "  $l — include? [y/N] " a </dev/tty || return 1
+      [[ $a =~ ^[Yy] ]] && printf '%s\n' "$l"
+    else
+      read -rp "  $l — include? [Y/n] " a </dev/tty || return 1
+      [[ $a =~ ^[Nn] ]] || printf '%s\n' "$l"
+    fi
   done
+  return 0
 }
 
 ask_text() { # ask_text "prompt" "default"
@@ -120,6 +147,56 @@ is_template() { [[ "$(chezmoi source-path "$HOME/$1" 2>/dev/null)" == *.tmpl ]];
 
 git_src() { git -C "$SRC" "$@"; }
 
+REPO_USER="ramous19"
+STATE="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles"
+BACKUP_ROOT="$STATE/backups"
+ORIG_DIR="$STATE/originals"
+BACKUP_DIR=""
+
+# backup_paths <abs path>… — copy existing files into this run's backup folder.
+# The first time a path is seen it is also kept in $STATE/originals (what the
+# machine had before these dotfiles), which is what `reset` restores.
+backup_paths() {
+  local p rel
+  for p in "$@"; do
+    rel="${p#"$HOME"/}"
+    if [ ! -e "$ORIG_DIR/$rel" ] && ! grep -qxF "$rel" "$ORIG_DIR/.absent" 2>/dev/null; then
+      mkdir -p "$ORIG_DIR"
+      if [ -e "$p" ]; then mkdir -p "$ORIG_DIR/$(dirname "$rel")" && cp -a "$p" "$ORIG_DIR/$rel"
+      else echo "$rel" >> "$ORIG_DIR/.absent"; fi
+    fi
+    [ -e "$p" ] || continue
+    [ -n "$BACKUP_DIR" ] || BACKUP_DIR="$BACKUP_ROOT/$(date +%Y%m%d-%H%M%S)"
+    mkdir -p "$BACKUP_DIR/$(dirname "$rel")" && cp -a "$p" "$BACKUP_DIR/$rel"
+  done
+}
+
+report_backup() { [ -z "$BACKUP_DIR" ] || log "Replaced files were backed up to $BACKUP_DIR"; }
+
+prune_backups() {
+  [ -d "$BACKUP_ROOT" ] && find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d -mtime +30 -exec rm -rf {} + 2>/dev/null
+  return 0
+}
+
+# original_of <rel path> — the pre-dotfiles copy, if the machine had one.
+original_of() { [ -e "$ORIG_DIR/$1" ] && printf '%s\n' "$ORIG_DIR/$1"; }
+
+HOOK_BEGIN="# >>> dotfiles tools >>>"
+HOOK_END="# <<< dotfiles tools <<<"
+
+ensure_bashrc_hook() {
+  [ -f "$HOME/.bashrc" ] && grep -qF "$HOOK_BEGIN" "$HOME/.bashrc" && return 0
+  backup_paths "$HOME/.bashrc"
+  touch "$HOME/.bashrc"
+  printf '\n%s\n%s\n%s\n' "$HOOK_BEGIN" '[ -f ~/.config/dotfiles/shell.sh ] && . ~/.config/dotfiles/shell.sh' "$HOOK_END" >> "$HOME/.bashrc"
+  log "Added the tool hook to ~/.bashrc"
+}
+
+# Tool names/versions listed in the repo's mise config ("name version" lines).
+repo_tools() {
+  sed -nE 's/^"?([^"=[:space:]]+)"?[[:space:]]*=[[:space:]]*"([^"]+)".*/\1 \2/p' "$SRC/dot_config/mise/config.toml"
+}
+
 # Sets AHEAD / BEHIND vs upstream (after a fetch); 0/0 when no upstream.
 repo_position() {
   git_src fetch --quiet 2>/dev/null || warn "Could not reach the remote (offline?)."
@@ -153,6 +230,7 @@ cmd_status() {
     printf '\n%sMise tools configured but not installed%s\n' "$BOLD" "$RST"
     if [ -z "$missing" ]; then printf '  %snone%s\n' "$DIM" "$RST"; else sed 's/^/  /' <<<"$missing"; fi
   fi
+  printf '\n%sUpdate notice%s  %s  (change with: dotfiles notice on|off)\n' "$BOLD" "$RST" "$(notice_state)"
 }
 
 # ─── sync ───────────────────────────────────────────────────────────────────
@@ -181,6 +259,7 @@ cmd_sync() {
     log "Nothing to apply — $HOME already matches the repo."
   else
     local labels=() p note
+    for p in ${CONFLICTS[@]+"${CONFLICTS[@]}"}; do backup_paths "$HOME/$p"; done
     for p in "${PENDING[@]}"; do
       if in_list "$p" "${CONFLICTS[@]}"; then note="you edited this locally — apply will OVERWRITE your edit"
       else note="changed upstream"; fi
@@ -210,6 +289,8 @@ cmd_sync() {
       confirm "Run \`mise install\`?" && mise install -y
     fi
   fi
+  report_backup
+  prune_backups
   log "Sync done. Open a new shell (exec bash -l) to pick up shell changes."
 }
 
@@ -320,6 +401,183 @@ cmd_doctor() {
   return "$bad"
 }
 
+# ─── notice ─────────────────────────────────────────────────────────────────
+notice_state() {
+  if [ -e "$STATE/notice-off" ]; then echo "off"; else echo "on (Sundays, once a day)"; fi
+}
+
+cmd_notice() {
+  case "${1:-status}" in
+    off|false|disable) mkdir -p "$STATE" && : > "$STATE/notice-off"; log "Update notice is now off. Turn it back on with: dotfiles notice on" ;;
+    on|true|enable)    rm -f "$STATE/notice-off"; log "Update notice is now on (Sundays). Turn it off with: dotfiles notice off" ;;
+    status)            log "Update notice: $(notice_state)"; log "Change with: dotfiles notice on|off" ;;
+    *) die "Usage: dotfiles notice [on|off|status]" ;;
+  esac
+}
+
+# ─── init (machine already in use) ──────────────────────────────────────────
+cmd_init() {
+  need chezmoi
+  if [ ! -d "$(chezmoi source-path 2>/dev/null)/.git" ]; then
+    log "Cloning the dotfiles repo…"
+    chezmoi init "$REPO_USER" || die "chezmoi init failed."
+  fi
+  init_src
+
+  local own=1
+  [ "$(chezmoi execute-template '{{ .manageBashrc }}' 2>/dev/null)" = "true" ] && own=0
+
+  local comps=(
+    "shell      aliases, bat/eza/rg wrappers, tool activation (hooks into your existing ~/.bashrc)"
+    "bashrc     replace ~/.bashrc, .profile, .bash_logout, .inputrc with mine (backed up first)"
+    "git        ~/.gitconfig (identity, pager, pull strategy)"
+    "vim        ~/.vimrc"
+    "tmux       tmux config"
+    "starship   starship prompt config"
+    "tools      pick individual CLI tools (bat, eza, ripgrep, fd…) to install with mise"
+    "ghdash     gh-dash config"
+    "cli        the dotfiles command and wsl-open"
+  )
+  echo "Pick what to add to this machine (nothing is preselected):"
+  local chosen
+  chosen="$(printf '%s\n' "${comps[@]}" | PICK_NONE=1 pick | awk '{print $1}')"
+  [ -n "$chosen" ] || { log "Nothing selected."; return 0; }
+
+  local targets=() want_hook=0 want_tools=0 want_gh=0 k
+  for k in $chosen; do
+    case "$k" in
+      shell)    targets+=(.config/dotfiles/shell.sh .bash_carapace); want_hook=1 ;;
+      bashrc)
+        if (( own )); then warn "bashrc skipped: this repo is set to keep your own bashrc (manageBashrc=false)."
+        else targets+=(.bashrc .profile .bash_logout .inputrc .config/dotfiles/shell.sh .bash_carapace); want_hook=0; fi ;;
+      git)      targets+=(.gitconfig) ;;
+      vim)      targets+=(.vimrc) ;;
+      tmux)     targets+=(.config/tmux/tmux.conf) ;;
+      starship) targets+=(.config/starship.toml) ;;
+      tools)    want_tools=1 ;;
+      ghdash)   targets+=(.config/gh-dash/config.yml); want_gh=1 ;;
+      cli)      targets+=(.local/bin/dotfiles .local/bin/wsl-open) ;;
+    esac
+  done
+  # If bashrc is replaced it already sources shell.sh; no hook needed.
+  [[ " $chosen " == *" bashrc "* ]] && (( ! own )) && want_hook=0
+
+  if [ "${#targets[@]}" -gt 0 ]; then
+    local abs=() t
+    for t in "${targets[@]}"; do abs+=("$HOME/$t"); done
+    # Only apply targets that chezmoi actually manages (e.g. .bash_carapace may be absent).
+    local managed=() a
+    for a in "${abs[@]}"; do
+      chezmoi managed --path-style=absolute 2>/dev/null | grep -qxF "$a" && managed+=("$a")
+    done
+    if [ "${#managed[@]}" -gt 0 ]; then
+      backup_paths "${managed[@]}"
+      chezmoi apply --force --parent-dirs "${managed[@]}" || warn "Some files failed to apply."
+    fi
+  fi
+  (( want_hook )) && ensure_bashrc_hook
+
+  if (( want_tools )) && have mise; then
+    local lines picked name ver
+    lines="$(repo_tools | awk '{print $1"@"$2}')"
+    picked="$(printf '%s\n' "$lines" | PICK_NONE=1 pick)"
+    for t in $picked; do
+      name="${t%@*}"; ver="${t##*@}"
+      log "Installing $name@$ver"
+      mise use -g "$name@$ver" || warn "Failed: $name"
+    done
+  elif (( want_tools )); then
+    warn "mise not found — install it first (setup does this) to pick tools."
+  fi
+  if (( want_gh )) && have gh; then
+    gh extension list 2>/dev/null | grep -q "dlvhdr/gh-dash" || gh extension install dlvhdr/gh-dash || true
+  fi
+
+  report_backup
+  log "Done. Open a new shell: exec bash -l"
+}
+
+# ─── reset ──────────────────────────────────────────────────────────────────
+cmd_reset() {
+  need chezmoi
+  init_src
+  cat <<EOF
+${BOLD}dotfiles reset${RST} — undo what these dotfiles set up.
+
+  ${GRN}safe${RST}  Restores your original files (saved the first time they were replaced) (or removes the file if
+        there was no original), removes the hook from ~/.bashrc, the SSH->git
+        rewrite this repo added, and the notice state (SSH config is left alone).
+        Keeps ~/.gitconfig, your SSH keys, installed tools and system packages.
+  ${GRN}full${RST}  Everything in safe, plus uninstalls the mise tools from this repo and
+        deletes the chezmoi config and the local repo clone.
+        Still keeps SSH keys, git identity, system packages and Docker.
+
+EOF
+  local level
+  if have gum && [ -t 1 ] && ! (( YES )); then
+    level="$(gum choose safe full cancel)" || level=cancel
+  else
+    read -rp "Level [safe/full/cancel]: " level </dev/tty || level=cancel
+  fi
+  case "$level" in safe|full) ;; *) log "Cancelled."; return 0 ;; esac
+
+  # The typed confirmation is deliberately never skipped by -y.
+  local typed
+  read -rp "Type 'reset' to continue: " typed </dev/tty || typed=""
+  [ "$typed" = "reset" ] || { log "Cancelled."; return 0; }
+
+  # Collect the managed list before touching anything.
+  local managed=() f rel
+  while IFS= read -r f; do managed+=("$f"); done < <(chezmoi managed --include=files --path-style=absolute 2>/dev/null)
+
+  # Safety copy of how things look right now, so even a reset is undoable.
+  local pre b
+  pre="$BACKUP_ROOT/pre-reset-$(date +%Y%m%d-%H%M%S)"
+  for f in "${managed[@]}"; do
+    [ -e "$f" ] || continue
+    rel="${f#"$HOME"/}"; mkdir -p "$pre/$(dirname "$rel")"; cp -a "$f" "$pre/$rel"
+  done
+
+  for f in "${managed[@]}"; do
+    rel="${f#"$HOME"/}"
+    case "$rel" in
+      .gitconfig) continue ;;
+      .local/bin/dotfiles) [ "$level" = full ] || continue ;;
+    esac
+    if b="$(original_of "$rel")"; then
+      cp -a "$b" "$f" && log "restored  $rel"
+    elif [ -e "$f" ]; then
+      rm -f "$f" && log "removed   $rel"
+    fi
+  done
+
+  # Pieces added to files this repo does not fully own.
+  if [ -f "$HOME/.bashrc" ] && grep -qF "$HOOK_BEGIN" "$HOME/.bashrc"; then
+    sed -i "\|$HOOK_BEGIN|,\|$HOOK_END|d" "$HOME/.bashrc" && log "removed the tool hook from ~/.bashrc"
+  fi
+  if [ -f "$HOME/.gitconfig.local" ] && grep -q 'git@github.com:' "$HOME/.gitconfig.local"; then
+    rm -f "$HOME/.gitconfig.local" && log "removed ~/.gitconfig.local (SSH rewrite)"
+  fi
+  if [ -f "$HOME/.ssh/config" ] && grep -qE '^# dotfiles|^Host github.com' "$HOME/.ssh/config"; then
+    warn "\$HOME/.ssh/config has a github.com block; remove it by hand if you no longer want it."
+  fi
+  rm -f "$STATE/notice-off" "$STATE/notice-last"
+  rm -rf "$ORIG_DIR"
+
+  if [ "$level" = full ]; then
+    if have mise && confirm "Uninstall the mise tools listed in this repo?" n; then
+      local n v
+      while read -r n v; do [ -n "$n" ] && mise uninstall "$n@$v" 2>/dev/null; done < <(repo_tools)
+    fi
+    local src="$SRC"
+    rm -rf "$HOME/.config/chezmoi" && log "removed ~/.config/chezmoi"
+    [ -n "$src" ] && [ -d "$src/.git" ] && rm -rf "$src" && log "removed $src"
+  fi
+
+  log "Reset complete. Pre-reset copy: $pre"
+  log "Open a new shell: exec bash -l"
+}
+
 # ─── dispatch ───────────────────────────────────────────────────────────────
 args=()
 for a in "$@"; do
@@ -338,6 +596,9 @@ case "$cmd" in
   add-tool)          cmd_add_tool "$@" ;;
   add-file)          cmd_add_file "$@" ;;
   doctor)            cmd_doctor ;;
+  init)              cmd_init ;;
+  notice)            cmd_notice "$@" ;;
+  reset)             cmd_reset ;;
   help|-h|--help)    usage ;;
   *) warn "Unknown command: $cmd"; echo; usage; exit 2 ;;
 esac

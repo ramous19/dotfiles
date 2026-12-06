@@ -14,6 +14,11 @@
 # Or, after cloning:
 #
 #   git clone https://github.com/ramous19/dotfiles ~/.dotfiles && ~/.dotfiles/setup
+#
+# On a machine you already use, add only what you choose (nothing is applied
+# without asking, existing files are backed up first):
+#
+#   curl -fsSL https://raw.githubusercontent.com/ramous19/dotfiles/main/setup | bash -s -- --existing
 
 set -euo pipefail
 
@@ -66,10 +71,48 @@ apply_dotfiles() {
   log "Initializing dotfiles from github.com/$GITHUB_USER/dotfiles…"
   if [ -d "$($chezmoi source-path 2>/dev/null)/.git" ]; then
     log "Source already initialized — running \`chezmoi apply\`."
+    backup_existing
     "$chezmoi" apply
   else
+    backup_existing
     "$chezmoi" init --apply "$GITHUB_USER"
   fi
+}
+
+# Copy any dotfiles chezmoi is about to overwrite to a timestamped folder, so
+# nothing is lost (and `dotfiles reset` can restore the originals).
+backup_existing() {
+  local dir orig f any=0
+  dir="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/backups/$(date +%Y%m%d-%H%M%S)"
+  orig="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/originals"
+  for f in .bashrc .profile .bash_logout .inputrc .vimrc .gitconfig \
+           .config/starship.toml .config/tmux/tmux.conf .config/mise/config.toml \
+           .config/gh-dash/config.yml; do
+    if [ ! -e "$orig/$f" ] && ! grep -qxF "$f" "$orig/.absent" 2>/dev/null; then
+      mkdir -p "$orig"
+      if [ -e "$HOME/$f" ]; then mkdir -p "$orig/$(dirname "$f")" && cp -a "$HOME/$f" "$orig/$f"
+      else echo "$f" >> "$orig/.absent"; fi
+    fi
+    if [ -e "$HOME/$f" ]; then
+      mkdir -p "$dir/$(dirname "$f")" && cp -a "$HOME/$f" "$dir/$f" && any=1
+    fi
+  done
+  [ "$any" = 1 ] && log "Existing dotfiles backed up to $dir"
+  return 0
+}
+
+# --existing: for a machine you already use. Initialise chezmoi without
+# applying anything, install only the `dotfiles` command, and let it ask what
+# to add.
+add_to_existing() {
+  local chezmoi
+  chezmoi="$(command -v chezmoi || echo "$BIN_DIR/chezmoi")"
+  [ -x "$chezmoi" ] || die "chezmoi not found after install."
+  if [ ! -d "$($chezmoi source-path 2>/dev/null)/.git" ]; then
+    "$chezmoi" init "$GITHUB_USER"
+  fi
+  "$chezmoi" apply --force --parent-dirs "$HOME/.local/bin/dotfiles"
+  "$HOME/.local/bin/dotfiles" init
 }
 
 # `curl … | bash` leaves stdin as the pipe, which makes chezmoi scripts think
@@ -93,9 +136,19 @@ ${b}Setup complete.${r} Day-to-day, use the ${b}dotfiles${r} command:
   ${g}dotfiles add-tool ripgrep${r}  install a tool and record it in the repo
   ${g}dotfiles add-file ~/.foo${r}   start tracking a config file
   ${g}dotfiles doctor${r}            health check (git, SSH, tools, WSL browser)
+  ${g}dotfiles init${r}              add tools/configs to a machine you already use (pick what)
+  ${g}dotfiles notice off${r}        silence the weekly (Sunday) "updates available" line
+  ${g}dotfiles reset${r}             undo what these dotfiles set up (asks first)
   ${g}dotfiles help${r}              full command list
 
+  Machine-only tweaks (aliases, PATH…) go in ${b}~/.bashrc.local${r} — it is sourced
+  by the shell setup and never synced or overwritten.
+  Replaced files are backed up in ~/.local/state/dotfiles/backups/.
+
 EOF
+  if command -v figlet >/dev/null 2>&1; then
+    printf '\033[0;32m'; figlet -f standard "Done!"; printf '\033[0m'
+  fi
 }
 
 # Replace this process with a fresh login shell so the new config is active.
@@ -117,6 +170,10 @@ main() {
   reattach_tty
   ensure_prereqs
   install_chezmoi
+  if [ "${1:-}" = "--existing" ]; then
+    add_to_existing
+    return
+  fi
   apply_dotfiles
   print_cli_help
   start_new_shell
