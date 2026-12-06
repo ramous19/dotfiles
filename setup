@@ -80,6 +80,34 @@ reattach_tty() {
   fi
 }
 
+print_cli_help() {
+  local b=$'\033[1m' g=$'\033[0;32m' r=$'\033[0m'
+  cat <<EOF
+
+${b}Setup complete.${r} Day-to-day, use the ${b}dotfiles${r} command:
+
+  ${g}dotfiles status${r}            what differs between this machine and the repo
+  ${g}dotfiles sync${r}              pull the latest from the repo, pick what to apply
+                              (use after changing dotfiles on another machine)
+  ${g}dotfiles save${r}              pick local edits, say why, commit and push them
+  ${g}dotfiles add-tool ripgrep${r}  install a tool and record it in the repo
+  ${g}dotfiles add-file ~/.foo${r}   start tracking a config file
+  ${g}dotfiles doctor${r}            health check (git, SSH, tools, WSL browser)
+  ${g}dotfiles help${r}              full command list
+
+EOF
+}
+
+# Replace this process with a fresh login shell so the new config is active.
+# Skipped when not on a terminal or when SETUP_NO_EXEC=1.
+start_new_shell() {
+  if [ -t 0 ] && [ -t 1 ] && [ -z "${SETUP_NO_EXEC:-}" ]; then
+    log "Starting a new shell…  (set SETUP_NO_EXEC=1 to skip)"
+    exec bash -l
+  fi
+  log "Restart your shell to finish:  exec bash -l"
+}
+
 main() {
   echo ""
   echo "╔══════════════════════════════════════════╗"
@@ -90,7 +118,8 @@ main() {
   ensure_prereqs
   install_chezmoi
   apply_dotfiles
-  log "Done. Restart your shell:  exec bash -l"
+  print_cli_help
+  start_new_shell
 }
 
 main "$@"
