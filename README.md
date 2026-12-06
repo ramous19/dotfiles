@@ -5,8 +5,6 @@ Personal dotfiles managed with [chezmoi](https://www.chezmoi.io/) and
 machine across **WSL Ubuntu**, **native Ubuntu/Debian**, and **Arch Linux**.
 Codespaces- and Dev Container-ready out of the box.
 
-> Inspired by the structure of [rio/dotfiles](https://github.com/rio/dotfiles).
-
 ## Quick start
 
 One-liner on a fresh machine:
@@ -34,11 +32,8 @@ This will:
      system packages, [mise](https://mise.jdx.dev) tools, gh extensions, and
      the JetBrainsMono Nerd Font.
 
-After it finishes, restart your shell:
-
-```bash
-exec bash -l
-```
+When it finishes it prints a short `dotfiles` cheat-sheet and starts a fresh
+login shell (`exec bash -l`) automatically. Set `SETUP_NO_EXEC=1` to skip that.
 
 ## Repository structure
 
@@ -52,7 +47,7 @@ exec bash -l
 │   ├── run_onchange_after_50-mise-tools.sh.tmpl              # `mise install`, removes old thefuck
 │   ├── run_onchange_after_60-gh-extensions.sh           # gh-dash, gh-enhance
 │   ├── run_onchange_after_70-fonts.sh.tmpl          # JetBrainsMono Nerd Font
-│   ├── run_once_after_80-ssh-key.sh.tmpl            # interactive SSH key setup
+│   ├── run_once_after_80-ssh-key.sh.tmpl            # optional SSH key (asks first)
 │   └── run_onchange_after_85-bashrc-hook.sh.tmpl    # keep-your-bashrc mode hook
 ├── .devcontainer/                     # VS Code Dev Container + Codespaces config
 │   ├── Dockerfile
