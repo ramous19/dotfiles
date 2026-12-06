@@ -108,4 +108,8 @@ if [ -n "$uploaded" ]; then
   log "Test the connection with:  ssh -T git@github.com"
 else
   log "Add it at https://github.com/settings/ssh/new, then test with:  ssh -T git@github.com"
+  warn "Until the key is added to GitHub, SSH clones/pushes will fail (private repos always; GitHub"
+  warn "also rejects unregistered keys on public repos). git now rewrites https://github.com/ URLs to"
+  warn "SSH, so 'git clone' and 'gh repo clone' use this key. To undo the rewrite:"
+  warn "  git config --file ~/.gitconfig.local --remove-section url.\"git@github.com:\""
 fi
