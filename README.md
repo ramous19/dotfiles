@@ -139,6 +139,37 @@ completion engine, etc.), add it to
 [`.chezmoiscripts/run_onchange_before_10-system-packages.sh.tmpl`](.chezmoiscripts/run_onchange_before_10-system-packages.sh.tmpl)
 under the appropriate `{{ if eq .distro "…" }}` branch.
 
+## Adding a distro
+
+`.chezmoi.toml.tmpl` sets `.distro` from `/etc/os-release`. Derivatives are
+mapped to their base through `ID_LIKE` (Omarchy / EndeavourOS → `arch`,
+Mint / Pop!_OS → `ubuntu`, Kali → `debian`), so those already work. To support
+a genuinely new family (e.g. Fedora):
+
+1. In `.chezmoi.toml.tmpl`, add the family to the `ID_LIKE` mapping so
+   `.distro` becomes e.g. `fedora`.
+2. In `.chezmoiscripts/run_onchange_before_10-system-packages.sh.tmpl`, add an
+   `{{ else if eq .distro "fedora" -}}` branch that installs the same base
+   packages (git, curl, build tools, fontconfig, vim, tmux, docker, gcloud).
+3. In `setup`'s `ensure_prereqs`, add the package manager for curl/git.
+4. Add the distro to the CI matrix so the templates render for it.
+
+Everything under `dot_config/mise/config.toml` is already distro-independent.
+
+## CI
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and
+pull request:
+
+- **shellcheck** on `setup`, `dotfiles`, `wsl-open` and the plain scripts.
+- **template rendering** for each combination of `isWSL` × `manageBashrc`:
+  `chezmoi apply --exclude=scripts` into a temp `$HOME`, `bash -n` on the
+  generated `shell.sh`, a git config parse check, and shellcheck on every
+  rendered `.tmpl` install script.
+
+It does not install packages or run the scripts for real, so a fresh-machine
+run (WSL Ubuntu, Arch) is still worth doing after big changes.
+
 ## Highlights
 
 - **Shell**: `bash` with [Starship](https://starship.rs/) prompt (custom
