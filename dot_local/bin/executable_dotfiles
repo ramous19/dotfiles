@@ -385,7 +385,7 @@ cmd_doctor() {
   done
 
   printf '%sSSH%s\n' "$BOLD" "$RST"
-  [ -f "$HOME/.ssh/id_ed25519" ] && ok "\$HOME/.ssh/id_ed25519 exists" || fail "no SSH key (re-run: chezmoi state delete-bucket --bucket=scriptState && chezmoi apply)"
+  [ -f "$HOME/.ssh/id_ed25519" ] && ok "\$HOME/.ssh/id_ed25519 exists" || printf '  %s– no SSH key (optional; git uses HTTPS. To create one: chezmoi state delete-bucket --bucket=scriptState && chezmoi apply)%s\n' "$DIM" "$RST"
 
   if [ -n "${WSL_DISTRO_NAME:-}" ] || [ -e /proc/sys/fs/binfmt_misc/WSLInterop ]; then
     printf '%sWSL%s\n' "$BOLD" "$RST"
