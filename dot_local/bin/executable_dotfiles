@@ -504,8 +504,8 @@ cmd_reset() {
   cat <<EOF
 ${BOLD}dotfiles reset${RST} — undo what these dotfiles set up.
 
-  ${GRN}safe${RST}  Restores your original files (saved the first time they were replaced) (or removes the file if
-        there was no original), removes the hook from ~/.bashrc, the SSH->git
+  ${GRN}safe${RST}  Restores your original files (saved when first replaced), or removes the file if
+        there was none, removes the hook from ~/.bashrc, the SSH->git
         rewrite this repo added, and the notice state (SSH config is left alone).
         Keeps ~/.gitconfig, your SSH keys, installed tools and system packages.
   ${GRN}full${RST}  Everything in safe, plus uninstalls the mise tools from this repo and
