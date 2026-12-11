@@ -11,7 +11,10 @@ esac
 HISTCONTROL=ignoreboth          # ignore duplicates + leading-space lines
 HISTSIZE=100000
 HISTFILESIZE=200000
+HISTTIMEFORMAT='%F %T '         # timestamp every entry (see `history`)
 shopt -s histappend
+shopt -s histverify             # !! / !$ expansions are shown before running
+PROMPT_COMMAND="history -a${PROMPT_COMMAND:+;$PROMPT_COMMAND}"   # save after every command
 shopt -s checkwinsize
 
 # ─── Lesspipe ────────────────────────────────────────────────────────────────
