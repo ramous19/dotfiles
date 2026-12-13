@@ -9,33 +9,46 @@ if command -v carapace >/dev/null 2>&1; then
   source <(carapace _carapace)
 fi
 
-# With ble.sh, carapace's own ble completer shows a "description" menu (one row
-# per item with help text) but forces that layout for EVERY completion, files
-# included. So use it only for flags (word starts with "-"), where the help text
-# is useful, and the plain completer for everything else so file/command lists
-# keep the normal column layout.
+# With ble.sh, carapace's own ble completer forces a "description" menu (one row
+# per item with help text) for EVERY completion, files included, even when it has
+# no descriptions to show (e.g. gcloud). This replacement uses that menu only for
+# flags (word starts with "-") and only when carapace supplies descriptions;
+# everything else uses the plain completer and the normal column layout.
+# Single-dash flags are listed before "--" ones, so Tab on a lone "-" lands on
+# -compact-warnings rather than the --generate-config-out alias terraform has.
 if [[ -n ${BLE_VERSION-} ]] && declare -F _carapace_completer_ble >/dev/null; then
-  eval "$(declare -f _carapace_completer_ble | sed '1s/_carapace_completer_ble/__carapace_completer_ble_desc/')"
   _carapace_completer_ble() {
-    if [[ ${COMP_WORDS[COMP_CWORD]-} == - ]]; then
-      # Lone dash: carapace lists one extra doubled "--flag" first for
-      # single-dash tools (terraform, go) and Tab would jump to it. For those,
-      # use the plain list without the "--" entries; otherwise show descriptions.
+    if [[ -z ${BLE_ATTACHED-} || ${COMP_WORDS[COMP_CWORD]-} != -* ]]; then
       _carapace_completer "$@"
-      local c keep=() single=0 dbl=0
-      for c in "${COMPREPLY[@]}"; do
-        if [[ $c == --* ]]; then dbl=1; else single=1; keep+=("$c"); fi
-      done
-      if ((single && dbl)); then
-        COMPREPLY=("${keep[@]}")
-      else
-        COMPREPLY=()
-        __carapace_completer_ble_desc "$@"
-      fi
-    elif [[ ${COMP_WORDS[COMP_CWORD]-} == -* ]]; then
-      __carapace_completer_ble_desc "$@"
-    else
-      _carapace_completer "$@"
+      return
     fi
+    [[ :$comp_type: == *:auto:* ]] && return
+    compopt -o ble/no-default
+    local command=${COMP_WORDS[0]} compline=${COMP_LINE:0:${COMP_POINT}}
+    local IFS=$'\n' lines=() c cand has_desc=
+    mapfile -t lines < <(echo "$compline" | sed -e "s/ \$/ ''/" -e 's/"/\"/g' | xargs carapace "$command" bash-ble 2>/dev/null)
+    # Each line is "candidate<TAB>entry"; the entry is ble's mandb format with
+    # fields separated by \x1c, the 4th being the description. Some completers
+    # (gcloud) leave it empty, in which case the description menu is skipped.
+    local entries=() i fs=$'\x1c'
+    for i in "${!lines[@]}"; do
+      c=${lines[i]}
+      entries[i]=$c
+      [[ $c == *$'\t'* ]] && entries[i]=${c#*$'\t'}
+      [[ ${entries[i]} == *"$fs"*"$fs"*"$fs"?* ]] && has_desc=1
+    done
+    [[ $has_desc ]] && bleopt complete_menu_style=desc
+    local pass
+    for pass in single double; do
+      for i in "${!lines[@]}"; do
+        c=${lines[i]}
+        [[ -n $c ]] || continue
+        cand=${c%%$'\t'*}
+        if [[ $pass == single ]]; then [[ $cand == --* ]] && continue
+        else [[ $cand == --* ]] || continue
+        fi
+        ble/complete/cand/yield mandb "$cand" "${entries[i]}"
+      done
+    done
   }
 fi
