@@ -21,7 +21,6 @@ ble-import -d integration/fzf-key-bindings
 
 # Tab menu: selected entry in blue instead of a reverse-video white block.
 ble-face menu_complete_selected=fg=16,bg=111
-ble-face menu_complete_match=fg=111,bold
 
 # Colouring: valid commands green, unknown commands red.
 ble-face command_builtin=fg=green
