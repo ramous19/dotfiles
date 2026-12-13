@@ -77,7 +77,7 @@ dotfiles init
 │   ├── starship.toml.tmpl             # → ~/.config/starship.toml      (gcloud-ADC opt-in)
 │   ├── carapace/.keep                 # placeholder
 │   ├── tmux/tmux.conf                 # → ~/.config/tmux/tmux.conf
-│   ├── dotfiles/shell.sh.tmpl         # → ~/.config/dotfiles/shell.sh  (tool integrations, typo aliases)
+│   ├── dotfiles/shell.sh.tmpl         # → ~/.config/dotfiles/shell.sh  (tool integrations, typo fixes)
 │   └── gh-dash/config.yml
 ├── dot_local/bin/executable_wsl-open  # → ~/.local/bin/wsl-open (WSL → Windows browser)
 ├── setup                              # Bootstrap script (curl-able)
@@ -224,7 +224,7 @@ run (WSL Ubuntu, Arch) is still worth doing after big changes.
   (merge commit on divergence, preserves history). Written to `pull.*` in `~/.gitconfig`.
 - `manageBashrc` — `false` keeps your own `~/.bashrc`: chezmoi then only
   installs `~/.config/dotfiles/shell.sh` (mise, starship, zoxide, fzf, carapace,
-  fuck, typo aliases) and appends a one-line hook to your bashrc.
+  fuck, typo fixes) and appends a one-line hook to your bashrc.
 - `enableBle` — `true` installs [ble.sh](https://github.com/akinomyoga/ble.sh)
   (no root, any distro) for zsh-style behaviour in bash: greyed autosuggestions
   from history (→ / End accepts), commands coloured green when valid and red

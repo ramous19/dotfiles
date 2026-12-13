@@ -141,12 +141,34 @@ open() ( xdg-open "$@" >/dev/null 2>&1 & )
 
 # ─── Aliases ─────────────────────────────────────────────────────────────────
 # typos
-alias terrafrom='terraform'
-alias terrrafrom='terraform'
-alias terrafomr='terraform'
-alias conosle='console'
-alias appply='apply'
-alias glcodu='gcloud'
+# Fixed when the command is not found rather than with aliases, so the typos
+# never show up as Tab completions. Add more to the case below.
+__typo_fix() {
+  case $1 in
+    terrafrom|terrrafrom|terrafomr) echo terraform ;;
+    conosle) echo console ;;
+    appply) echo apply ;;
+    glcodu) echo gcloud ;;
+  esac
+}
+if declare -F command_not_found_handle >/dev/null 2>&1; then
+  eval "$(declare -f command_not_found_handle | sed '1s/command_not_found_handle/__orig_command_not_found_handle/')"
+fi
+command_not_found_handle() {
+  local fix
+  fix=$(__typo_fix "$1")
+  if [[ -n $fix ]]; then
+    shift
+    command "$fix" "$@"
+    return
+  fi
+  if declare -F __orig_command_not_found_handle >/dev/null; then
+    __orig_command_not_found_handle "$@"
+  else
+    printf 'bash: %s: command not found\n' "$1" >&2
+    return 127
+  fi
+}
 
 # ─── Weekly dotfiles update notice ───────────────────────────────────────────
 # Sundays only, at most once per day, one line, and only if the repo has news.
