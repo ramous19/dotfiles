@@ -120,6 +120,48 @@ ask_text() { # ask_text "prompt" "default"
 }
 
 SRC=""
+
+# Binary that a mise tool name provides, when it differs from the name.
+tool_bin() {
+  local n="${1##*/}"
+  case "$n" in
+    ripgrep) echo rg ;;
+    python)  echo python3 ;;
+    *)       echo "$n" ;;
+  esac
+}
+
+# external_install <tool> — if the tool is already installed outside mise,
+# prints "<manager>|<package>|<path>" (manager: apt, pacman, snap or other).
+external_install() {
+  local bin path real pkg
+  bin="$(tool_bin "$1")"
+  path="$(PATH="$(printf '%s' "$PATH" | tr ':' '\n' | grep -v '/mise/' | paste -sd:)" command -v "$bin" 2>/dev/null)" || return 1
+  [ -n "$path" ] || return 1
+  real="$(readlink -f "$path" 2>/dev/null || echo "$path")"
+  case "$path$real" in
+    */snap/*) echo "snap|$(basename "$path")|$path"; return 0 ;;
+  esac
+  if have dpkg && pkg="$(dpkg -S "$real" 2>/dev/null | head -1 | cut -d: -f1)" && [ -n "$pkg" ]; then
+    echo "apt|$pkg|$path"
+  elif have pacman && pkg="$(pacman -Qoq "$real" 2>/dev/null | head -1)" && [ -n "$pkg" ]; then
+    echo "pacman|$pkg|$path"
+  else
+    echo "other||$path"
+  fi
+}
+
+# offer_remove <manager> <package> — offer to remove the now-shadowed system copy.
+offer_remove() {
+  local mgr="$1" pkg="$2"
+  [ -n "$pkg" ] || return 0
+  case "$mgr" in
+    apt)    confirm "Remove the apt package '$pkg' (mise's copy is used instead)?" n && sudo apt remove "$pkg" ;;
+    pacman) confirm "Remove the pacman package '$pkg' (mise's copy is used instead)?" n && sudo pacman -Rns "$pkg" ;;
+    snap)   confirm "Remove the snap '$pkg' (mise's copy is used instead)?" n && sudo snap remove "$pkg" ;;
+  esac
+  return 0
+}
 init_src() {
   need chezmoi
   SRC="$(chezmoi source-path 2>/dev/null)" || die "chezmoi is not initialised. Run the setup script first."
@@ -478,13 +520,30 @@ cmd_init() {
   (( want_hook )) && ensure_bashrc_hook
 
   if (( want_tools )) && have mise; then
-    local lines picked name ver
-    lines="$(repo_tools | awk '{print $1"@"$2}')"
-    picked="$(printf '%s\n' "$lines" | PICK_NONE=1 pick)"
+    local lines picked name ver ext label
+    lines=""
+    while read -r name ver; do
+      [ -n "$name" ] || continue
+      label="$name@$ver"
+      if ext="$(external_install "$name")"; then
+        label+="   (already installed via ${ext%%|*}: ${ext##*|})"
+      fi
+      lines+="$label"$'\n'
+    done < <(repo_tools)
+    log "Tools marked 'already installed' keep working as they are; pick them only to switch to the mise version."
+    picked="$(printf '%s' "$lines" | PICK_NONE=1 pick | awk '{print $1}')"
     for t in $picked; do
       name="${t%@*}"; ver="${t##*@}"
+      ext="$(external_install "$name")" || ext=""
       log "Installing $name@$ver"
-      mise use -g "$name@$ver" || warn "Failed: $name"
+      if mise use -g "$name@$ver"; then
+        if [ -n "$ext" ]; then
+          IFS='|' read -r mgr pkg _ <<<"$ext"
+          offer_remove "$mgr" "$pkg"
+        fi
+      else
+        warn "Failed: $name"
+      fi
     done
   elif (( want_tools )); then
     warn "mise not found — install it first (setup does this) to pick tools."
