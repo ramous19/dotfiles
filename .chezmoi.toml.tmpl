@@ -8,7 +8,7 @@
 
 {{- $manageBashrc := promptBoolOnce . "manageBashrc" "Let chezmoi manage your whole ~/.bashrc? (no = keep yours, only add the tool integrations)" true -}}
 
-{{- $gitPull := promptChoiceOnce . "gitPull" `What should "git pull" do when your branch and the remote have both moved?
+{{- $gitPull := promptStringOnce . "gitPull" `What should "git pull" do when your branch and the remote have both moved?
   ff     - fast-forward only. Pull succeeds only if your branch has no local commits the
            remote lacks; otherwise it stops and you decide. Never creates merge commits or
            rewrites history. Safest.
@@ -17,7 +17,10 @@
            commit by commit.
   merge  - create a merge commit joining both histories. Preserves exactly what happened,
            but adds a merge commit to the log on every divergent pull.
-Choice` (list "ff" "rebase" "merge") "ff" -}}
+Type ff, rebase or merge, then press Enter [ff]` "ff" | lower | trim -}}
+{{- if not (has $gitPull (list "ff" "rebase" "merge")) -}}
+{{-   fail (printf "gitPull must be ff, rebase or merge (got %q)" $gitPull) -}}
+{{- end -}}
 
 {{- /* WSL detection: env var first (fast), then /proc fallback. */ -}}
 {{- $isWSL := false -}}
