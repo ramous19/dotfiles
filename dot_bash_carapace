@@ -13,5 +13,17 @@ fi
 # column with help text) that differs from every other command. Use its plain
 # completer so all menus look the same.
 if [[ -n ${BLE_VERSION-} ]] && declare -F _carapace_completer >/dev/null; then
-  _carapace_completer_ble() { _carapace_completer "$@"; }
+  # Also drop "--long" entries when a lone "-" has single-dash flags (terraform,
+  # go): carapace lists one extra doubled flag first, and Tab would jump to it.
+  _carapace_completer_ble() {
+    _carapace_completer "$@"
+    if [[ ${COMP_WORDS[COMP_CWORD]-} == - ]]; then
+      local c keep=() single=0
+      for c in "${COMPREPLY[@]}"; do [[ $c != --* ]] && single=1; done
+      if ((single)); then
+        for c in "${COMPREPLY[@]}"; do [[ $c != --* ]] && keep+=("$c"); done
+        COMPREPLY=("${keep[@]}")
+      fi
+    fi
+  }
 fi
