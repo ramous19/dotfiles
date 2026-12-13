@@ -12,3 +12,12 @@ bleopt complete_menu_style=align-nowrap
 # conflicts with ble.sh (shell.sh skips it when ble.sh is active).
 ble-import -d integration/fzf-key-bindings
 ble-import -d integration/fzf-completion
+
+# Colouring: valid commands green, unknown commands red.
+ble-face command_builtin=fg=green
+ble-face command_alias=fg=green
+ble-face command_function=fg=green
+ble-face command_file=fg=green
+ble-face command_keyword=fg=green
+ble-face command_directory=fg=green,underline
+ble-face syntax_error=fg=red,bold
