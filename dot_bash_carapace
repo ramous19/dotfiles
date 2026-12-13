@@ -17,7 +17,22 @@ fi
 if [[ -n ${BLE_VERSION-} ]] && declare -F _carapace_completer_ble >/dev/null; then
   eval "$(declare -f _carapace_completer_ble | sed '1s/_carapace_completer_ble/__carapace_completer_ble_desc/')"
   _carapace_completer_ble() {
-    if [[ ${COMP_WORDS[COMP_CWORD]-} == -* ]]; then
+    if [[ ${COMP_WORDS[COMP_CWORD]-} == - ]]; then
+      # Lone dash: carapace lists one extra doubled "--flag" first for
+      # single-dash tools (terraform, go) and Tab would jump to it. For those,
+      # use the plain list without the "--" entries; otherwise show descriptions.
+      _carapace_completer "$@"
+      local c keep=() single=0 dbl=0
+      for c in "${COMPREPLY[@]}"; do
+        if [[ $c == --* ]]; then dbl=1; else single=1; keep+=("$c"); fi
+      done
+      if ((single && dbl)); then
+        COMPREPLY=("${keep[@]}")
+      else
+        COMPREPLY=()
+        __carapace_completer_ble_desc "$@"
+      fi
+    elif [[ ${COMP_WORDS[COMP_CWORD]-} == -* ]]; then
       __carapace_completer_ble_desc "$@"
     else
       _carapace_completer "$@"
