@@ -9,21 +9,18 @@ if command -v carapace >/dev/null 2>&1; then
   source <(carapace _carapace)
 fi
 
-# With ble.sh, carapace switches the Tab menu to a "description" layout (one
-# column with help text) that differs from every other command. Use its plain
-# completer so all menus look the same.
-if [[ -n ${BLE_VERSION-} ]] && declare -F _carapace_completer >/dev/null; then
-  # Also drop "--long" entries when a lone "-" has single-dash flags (terraform,
-  # go): carapace lists one extra doubled flag first, and Tab would jump to it.
+# With ble.sh, carapace's own ble completer shows a "description" menu (one row
+# per item with help text) but forces that layout for EVERY completion, files
+# included. So use it only for flags (word starts with "-"), where the help text
+# is useful, and the plain completer for everything else so file/command lists
+# keep the normal column layout.
+if [[ -n ${BLE_VERSION-} ]] && declare -F _carapace_completer_ble >/dev/null; then
+  eval "$(declare -f _carapace_completer_ble | sed '1s/_carapace_completer_ble/__carapace_completer_ble_desc/')"
   _carapace_completer_ble() {
-    _carapace_completer "$@"
-    if [[ ${COMP_WORDS[COMP_CWORD]-} == - ]]; then
-      local c keep=() single=0
-      for c in "${COMPREPLY[@]}"; do [[ $c != --* ]] && single=1; done
-      if ((single)); then
-        for c in "${COMPREPLY[@]}"; do [[ $c != --* ]] && keep+=("$c"); done
-        COMPREPLY=("${keep[@]}")
-      fi
+    if [[ ${COMP_WORDS[COMP_CWORD]-} == -* ]]; then
+      __carapace_completer_ble_desc "$@"
+    else
+      _carapace_completer "$@"
     fi
   }
 fi
