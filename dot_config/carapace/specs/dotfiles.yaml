@@ -1,0 +1,35 @@
+# Carapace completion spec for the `dotfiles` command (dot_local/bin/executable_dotfiles).
+name: dotfiles
+description: Keep this machine and your dotfiles repo in sync
+persistentflags:
+  -y, --yes: Non-interactive, accept every default
+commands:
+  - name: status
+    description: Overview of repo, local edits, pending changes and missing tools
+  - name: sync
+    description: Pull the latest dotfiles and apply them here
+  - name: save
+    description: Send local changes back to the repo (commit and push)
+  - name: add-tool
+    description: Install a tool with mise, then save it to the repo
+    completion:
+      positional:
+        - ["$(mise registry 2>/dev/null | awk '{print $1}')"]
+  - name: add-file
+    description: Start tracking a config file, then save it
+    completion:
+      positional:
+        - ["$files"]
+  - name: doctor
+    description: Health check of git identity, pager, SSH key and core tools
+  - name: init
+    description: Add chosen parts of these dotfiles to a machine you already use
+  - name: notice
+    description: Control the weekly "updates available" message
+    completion:
+      positional:
+        - ["on\tShow the weekly notice", "off\tSilence it", "status\tShow current state"]
+  - name: reset
+    description: Undo what these dotfiles set up (safe or full)
+  - name: help
+    description: Show the help page

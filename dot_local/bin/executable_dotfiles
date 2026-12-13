@@ -456,7 +456,7 @@ cmd_init() {
       starship) targets+=(.config/starship.toml) ;;
       tools)    want_tools=1 ;;
       ghdash)   targets+=(.config/gh-dash/config.yml); want_gh=1 ;;
-      cli)      targets+=(.local/bin/dotfiles .local/bin/wsl-open) ;;
+      cli)      targets+=(.local/bin/dotfiles .local/bin/wsl-open .config/carapace/specs/dotfiles.yaml) ;;
     esac
   done
   # If bashrc is replaced it already sources shell.sh; no hook needed.
