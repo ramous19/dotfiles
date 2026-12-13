@@ -8,3 +8,10 @@ export CARAPACE_BRIDGES='zsh,fish,bash,inshellisense'
 if command -v carapace >/dev/null 2>&1; then
   source <(carapace _carapace)
 fi
+
+# With ble.sh, carapace switches the Tab menu to a "description" layout (one
+# column with help text) that differs from every other command. Use its plain
+# completer so all menus look the same.
+if [[ -n ${BLE_VERSION-} ]] && declare -F _carapace_completer >/dev/null; then
+  _carapace_completer_ble() { _carapace_completer "$@"; }
+fi
