@@ -8,6 +8,8 @@
 
 {{- $manageBashrc := promptBoolOnce . "manageBashrc" "Let chezmoi manage your whole ~/.bashrc? (no = keep yours, only add the tool integrations)" true -}}
 
+{{- $enableBle := promptBoolOnce . "enableBle" "Install ble.sh for zsh-style autosuggestions, command colouring and a completion menu?" false -}}
+
 {{- $gitPull := promptStringOnce . "gitPull" `What should "git pull" do when your branch and the remote have both moved?
   ff     - fast-forward only. Pull succeeds only if your branch has no local commits the
            remote lacks; otherwise it stops and you decide. Never creates merge commits or
@@ -55,6 +57,7 @@ Type ff, rebase or merge, then press Enter [ff]` "ff" | lower | trim -}}
     enableGcloudAdc = {{ $enableGcloudAdc }}
     gitPull         = {{ $gitPull | quote }}
     manageBashrc    = {{ $manageBashrc }}
+    enableBle       = {{ $enableBle }}
     isWSL           = {{ $isWSL }}
     distro          = {{ $distro | quote }}
 

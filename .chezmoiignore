@@ -8,6 +8,10 @@ setup
 .github
 .gitignore
 
+{{ if not (and (hasKey . "enableBle") .enableBle) -}}
+.blerc
+{{ end -}}
+
 {{ if and (hasKey . "manageBashrc") (not .manageBashrc) -}}
 # User chose to keep their own shell startup files; only ~/.config/dotfiles/
 # shell.sh is installed and hooked into their ~/.bashrc.

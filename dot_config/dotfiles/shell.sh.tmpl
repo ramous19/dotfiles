@@ -8,6 +8,16 @@ case $- in
     *) return 0;;
 esac
 
+{{ if and (hasKey . "enableBle") .enableBle -}}
+# ─── ble.sh — autosuggestions, syntax colouring, completion menu ─────────────
+# Loaded first, attached at the very end of this file. Settings: ~/.blerc.
+# Switch off on one machine without touching the repo:
+#   touch ~/.config/dotfiles/no-ble      (rm it to switch back on)
+if [[ ! -e ~/.config/dotfiles/no-ble && -f ~/.local/share/blesh/ble.sh ]]; then
+  source ~/.local/share/blesh/ble.sh --attach=none
+fi
+
+{{ end -}}
 # ─── User-local bin ──────────────────────────────────────────────────────────
 # Home for mise, chezmoi, and uv-installed tools. ~/.profile also adds it, but
 # only for login shells — this covers plain `bash`.
@@ -67,7 +77,9 @@ fi
 # mise ships fzf as a bare binary, so `fzf --bash` is the only portable way to
 # get Ctrl-R / Ctrl-T / Alt-C. Carapace is sourced after this and still owns
 # tab completion.
-if command -v fzf >/dev/null 2>&1; then
+if [[ -n ${BLE_VERSION-} ]]; then
+  :  # ble.sh loads its own fzf integration from ~/.blerc
+elif command -v fzf >/dev/null 2>&1; then
   eval "$(fzf --bash)"
 elif [ -f /usr/share/doc/fzf/examples/key-bindings.bash ]; then
   source /usr/share/doc/fzf/examples/key-bindings.bash   # Debian/Ubuntu package
@@ -160,3 +172,8 @@ unset -f __dotfiles_notice
 
 # ─── Machine-local overrides (never synced) ──────────────────────────────────
 [ -f ~/.bashrc.local ] && . ~/.bashrc.local
+
+{{ if and (hasKey . "enableBle") .enableBle -}}
+# ble.sh must attach last, after every other prompt/completion hook is set up.
+[[ -n ${BLE_VERSION-} ]] && ble-attach
+{{ end -}}

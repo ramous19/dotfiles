@@ -225,6 +225,12 @@ run (WSL Ubuntu, Arch) is still worth doing after big changes.
 - `manageBashrc` — `false` keeps your own `~/.bashrc`: chezmoi then only
   installs `~/.config/dotfiles/shell.sh` (mise, starship, zoxide, fzf, carapace,
   fuck, typo aliases) and appends a one-line hook to your bashrc.
+- `enableBle` — `true` installs [ble.sh](https://github.com/akinomyoga/ble.sh)
+  (no root, any distro) for zsh-style behaviour in bash: greyed autosuggestions
+  from history (→ / End accepts), commands coloured green when valid and red
+  when not, and a Tab menu you walk with Tab / Shift-Tab / arrows. Settings live
+  in `~/.blerc`. **Default: `false`.** Switch off on one machine with
+  `touch ~/.config/dotfiles/no-ble`.
 - `enableGcloudAdc` — when `true`, the starship prompt displays the email
   from `~/.config/gcloud/application_default_credentials.json`.
   **Default: `false`** to avoid leaking service-account emails in

@@ -1,0 +1,14 @@
+# ~/.blerc — ble.sh settings, managed by chezmoi (only when enableBle=true).
+# Full option list: https://github.com/akinomyoga/ble.sh/wiki/Manual-%C2%A71-Introduction
+
+# Greyed-out suggestion from history/completion as you type; → or End accepts it.
+bleopt complete_auto_complete=1
+bleopt complete_auto_history=1
+
+# Tab opens a menu you can walk with Tab / Shift-Tab / arrow keys; Enter picks.
+bleopt complete_menu_style=align-nowrap
+
+# fzf: Ctrl-R / Ctrl-T / Alt-C and **<Tab>. These replace `fzf --bash`, which
+# conflicts with ble.sh (shell.sh skips it when ble.sh is active).
+ble-import -d integration/fzf-key-bindings
+ble-import -d integration/fzf-completion
