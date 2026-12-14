@@ -290,7 +290,7 @@ ensure_new_options() {
   local key missing=()
   while read -r key; do
     [ "$(chezmoi execute-template "{{ hasKey . \"$key\" }}" 2>/dev/null)" = "true" ] || missing+=("$key")
-  done < <(grep -oE 'prompt[A-Za-z]*Once \. "[A-Za-z]+"' "$SRC/.chezmoi.toml.tmpl" | sed -E 's/.*"([A-Za-z]+)"/\1/')
+  done < <(grep -oE '(prompt[A-Za-z]*Once|hasKey) \. "[A-Za-z]+"' "$SRC/.chezmoi.toml.tmpl" | sed -E 's/.*"([A-Za-z]+)"/\1/')
   [ "${#missing[@]}" -gt 0 ] || return 0
   log "New options in the repo that this machine hasn't answered yet: ${missing[*]}"
   if (( YES )); then
