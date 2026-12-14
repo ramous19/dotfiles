@@ -31,15 +31,16 @@ ble-face command_keyword=fg=green
 ble-face command_directory=fg=green,underline
 ble-face syntax_error=fg=red,bold
 
-# Esc Esc: put "sudo" in front of the line (or of the last command when the line
-# is empty); pressing it again removes it. (zsh "sudo" plugin)
+# Alt-S: put "sudo" in front of the line (or of the last command when the line
+# is empty); pressing it again removes it. (zsh "sudo" plugin, on Alt-S because
+# ble.sh doesn't fire a double-Esc binding reliably.)
 function blerc/sudo-toggle {
   [[ -n $READLINE_LINE ]] || READLINE_LINE=$(fc -ln -1 2>/dev/null | sed -E 's/^[[:space:]]+//')
   if [[ $READLINE_LINE == "sudo "* ]]; then READLINE_LINE=${READLINE_LINE#sudo }
   else READLINE_LINE="sudo $READLINE_LINE"; fi
   READLINE_POINT=${#READLINE_LINE}
 }
-ble-bind -x 'ESC ESC' blerc/sudo-toggle
+ble-bind -x 'M-s' blerc/sudo-toggle
 
 # Ctrl-X c: copy the current command line to the clipboard (zsh "copybuffer").
 function blerc/copybuffer { printf '%s' "$READLINE_LINE" | clip; }

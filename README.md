@@ -230,7 +230,12 @@ run (WSL Ubuntu, Arch) is still worth doing after big changes.
   from history (→ / End accepts), commands coloured green when valid and red
   when not, and a Tab menu you walk with Tab / Shift-Tab / arrows. Settings live
   in `~/.blerc`. **Default: `false`.** Switch off on one machine with
-  `touch ~/.config/dotfiles/no-ble`.
+  `touch ~/.config/dotfiles/no-ble`. With ble.sh: **Alt-S** toggles `sudo` in
+  front of the line (or the last command), **Ctrl-X c** copies the line.
+- Shell extras (always on): `cpwd` / `cpf <file>` copy to the clipboard, and a
+  desktop notification (a Windows balloon on WSL) when a command runs longer
+  than `BGNOTIFY_THRESHOLD` seconds (default 30). Disable with
+  `touch ~/.config/dotfiles/no-bgnotify`.
 - `enableGcloudAdc` — when `true`, the starship prompt displays the email
   from `~/.config/gcloud/application_default_credentials.json`.
   **Default: `false`** to avoid leaking service-account emails in
