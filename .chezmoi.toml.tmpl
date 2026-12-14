@@ -4,17 +4,23 @@
 
 {{- $gitName := promptStringOnce . "gitName" "Full name for git commits" "" -}}
 {{- $gitEmail := promptStringOnce . "gitEmail" "Email for git commits" "" -}}
-{{- $enableGcloudAdcRaw := promptStringOnce . "enableGcloudAdc" "Show gcloud ADC account in starship prompt? (leaks service-account email in screenshots) Type yes or no, then press Enter" "no" | printf "%v" | lower | trim -}}
+{{- $enableGcloudAdcRaw := "" -}}
+{{- if hasKey . "enableGcloudAdc" -}}{{- $enableGcloudAdcRaw = printf "%v" (index . "enableGcloudAdc") | lower | trim -}}
+{{- else -}}{{- $enableGcloudAdcRaw = promptString "Show gcloud ADC account in starship prompt? (leaks service-account email in screenshots) Type yes or no, then press Enter" "no" | lower | trim -}}{{- end -}}
 {{- $enableGcloudAdc := false -}}
 {{- if has $enableGcloudAdcRaw (list "yes" "y" "true") -}}{{- $enableGcloudAdc = true -}}
 {{- else if not (has $enableGcloudAdcRaw (list "no" "n" "false")) -}}{{- fail (printf "enableGcloudAdc must be yes or no (got %q)" $enableGcloudAdcRaw) -}}{{- end -}}
 
-{{- $manageBashrcRaw := promptStringOnce . "manageBashrc" "Let chezmoi manage your whole ~/.bashrc? (no = keep yours, only add the tool integrations) Type yes or no, then press Enter" "yes" | printf "%v" | lower | trim -}}
+{{- $manageBashrcRaw := "" -}}
+{{- if hasKey . "manageBashrc" -}}{{- $manageBashrcRaw = printf "%v" (index . "manageBashrc") | lower | trim -}}
+{{- else -}}{{- $manageBashrcRaw = promptString "Let chezmoi manage your whole ~/.bashrc? (no = keep yours, only add the tool integrations) Type yes or no, then press Enter" "yes" | lower | trim -}}{{- end -}}
 {{- $manageBashrc := false -}}
 {{- if has $manageBashrcRaw (list "yes" "y" "true") -}}{{- $manageBashrc = true -}}
 {{- else if not (has $manageBashrcRaw (list "no" "n" "false")) -}}{{- fail (printf "manageBashrc must be yes or no (got %q)" $manageBashrcRaw) -}}{{- end -}}
 
-{{- $enableBleRaw := promptStringOnce . "enableBle" "Install ble.sh for zsh-style autosuggestions, command colouring and a completion menu? Type yes or no, then press Enter" "no" | printf "%v" | lower | trim -}}
+{{- $enableBleRaw := "" -}}
+{{- if hasKey . "enableBle" -}}{{- $enableBleRaw = printf "%v" (index . "enableBle") | lower | trim -}}
+{{- else -}}{{- $enableBleRaw = promptString "Install ble.sh for zsh-style autosuggestions, command colouring and a completion menu? Type yes or no, then press Enter" "no" | lower | trim -}}{{- end -}}
 {{- $enableBle := false -}}
 {{- if has $enableBleRaw (list "yes" "y" "true") -}}{{- $enableBle = true -}}
 {{- else if not (has $enableBleRaw (list "no" "n" "false")) -}}{{- fail (printf "enableBle must be yes or no (got %q)" $enableBleRaw) -}}{{- end -}}
