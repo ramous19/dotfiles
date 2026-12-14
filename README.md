@@ -231,7 +231,8 @@ run (WSL Ubuntu, Arch) is still worth doing after big changes.
   when not, and a Tab menu you walk with Tab / Shift-Tab / arrows. Settings live
   in `~/.blerc`. **Default: `false`.** Switch off on one machine with
   `touch ~/.config/dotfiles/no-ble`. With ble.sh: **Alt-S** toggles `sudo` in
-  front of the line (or the last command), **Ctrl-X c** copies the line.
+  front of the line (or the last command), **Ctrl-X c** copies the line, Up/Down search history for what you've typed
+  (Ctrl-R stays the fzf search), and brackets/quotes auto-close.
 - Shell extras (always on): `cpwd` / `cpf <file>` copy to the clipboard, and a
   desktop notification (a Windows balloon on WSL) when a command runs longer
   than `BGNOTIFY_THRESHOLD` seconds (default 30). Disable with

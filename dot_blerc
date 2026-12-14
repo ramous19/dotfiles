@@ -45,3 +45,47 @@ ble-bind -x 'M-s' blerc/sudo-toggle
 # Ctrl-X c: copy the current command line to the clipboard (zsh "copybuffer").
 function blerc/copybuffer { printf '%s' "$READLINE_LINE" | clip; }
 ble-bind -x 'C-x c' blerc/copybuffer
+
+# Up/Down: step through history lines containing what you've typed (zsh
+# history-substring-search). With an empty line they behave as usual.
+# Ctrl-R still opens the fzf history search.
+ble-bind -f up   history-substring-search-backward
+ble-bind -f down history-substring-search-forward
+
+# Autopair: typing ( [ { " ' also inserts the closing character, and typing the
+# closer steps over it. Only pairs when the next character is empty, a space or
+# a closer, so it never fights you mid-word.
+function blerc/autopair-open {
+  local open=$1 close=$2 l=$READLINE_LINE p=$READLINE_POINT
+  local prev=${l:p-1:1} next=${l:p:1}
+  if [[ $open == "$close" ]]; then
+    if [[ $next == "$close" ]]; then READLINE_POINT=$((p + 1)); return; fi
+    if [[ $prev == [[:alnum:]_] ]]; then
+      READLINE_LINE="${l:0:p}$open${l:p}"; READLINE_POINT=$((p + 1)); return
+    fi
+  fi
+  case $next in
+  ""|" "|")"|"]"|"}"|"\""|"'"|$'\t') READLINE_LINE="${l:0:p}$open$close${l:p}" ;;
+  *) READLINE_LINE="${l:0:p}$open${l:p}" ;;
+  esac
+  READLINE_POINT=$((p + 1))
+}
+function blerc/autopair-close {
+  local close=$1 l=$READLINE_LINE p=$READLINE_POINT
+  if [[ ${l:p:1} == "$close" ]]; then READLINE_POINT=$((p + 1))
+  else READLINE_LINE="${l:0:p}$close${l:p}"; READLINE_POINT=$((p + 1)); fi
+}
+function blerc/autopair-setup {
+  local pair o c id
+  for pair in '()' '[]' '{}' '""' "''"; do
+    o=${pair:0:1} c=${pair:1:1} id=$(printf %d "'$o")
+    eval "function blerc/ap-open-$id { blerc/autopair-open $(printf %q "$o") $(printf %q "$c"); }"
+    ble-bind -x "$o" "blerc/ap-open-$id"
+  done
+  for c in ')' ']' '}'; do
+    id=$(printf %d "'$c")
+    eval "function blerc/ap-close-$id { blerc/autopair-close $(printf %q "$c"); }"
+    ble-bind -x "$c" "blerc/ap-close-$id"
+  done
+}
+blerc/autopair-setup
