@@ -25,7 +25,9 @@ This will:
 1. Install `curl`, `git`, and any other missing prerequisites.
 2. Install [chezmoi](https://www.chezmoi.io/) into `~/.local/bin`.
 3. Run `chezmoi init --apply ramous19`, which:
-   - Prompts once for your git name, git email, and a couple of toggles.
+   - Prompts once for your git name, git email, and a few toggles. Every
+     answer is typed and confirmed with Enter (`yes`/`no`, `ff`/`rebase`/`merge`),
+     never a single keypress.
    - Clones this repo into `~/.local/share/chezmoi`.
    - Writes the dotfiles into `$HOME` (`~/.bashrc`, `~/.vimrc`, `~/.config/...`).
    - Runs every script under [`.chezmoiscripts/`](.chezmoiscripts/) to install
@@ -56,31 +58,31 @@ dotfiles init
 ├── .chezmoiignore                     # Repo-meta files to NOT install into $HOME
 ├── .chezmoiscripts/                   # Install hooks (run by `chezmoi apply`)
 │   ├── run_onchange_before_10-system-packages.sh.tmpl   # apt / pacman + AUR
-│   ├── run_once_before_30-mise.sh                   # installs the mise binary
-│   ├── run_onchange_after_50-mise-tools.sh.tmpl              # `mise install`, removes old thefuck
+│   ├── run_once_before_30-mise.sh                       # installs the mise binary
+│   ├── run_onchange_after_50-mise-tools.sh.tmpl         # `mise install`, removes old thefuck
+│   ├── run_onchange_after_55-blesh.sh.tmpl              # ble.sh (only when enableBle)
 │   ├── run_onchange_after_60-gh-extensions.sh           # gh-dash, gh-enhance
-│   ├── run_onchange_after_70-fonts.sh.tmpl          # JetBrainsMono Nerd Font
-│   ├── run_once_after_80-ssh-key.sh.tmpl            # optional SSH key (asks first)
-│   └── run_onchange_after_85-bashrc-hook.sh.tmpl    # keep-your-bashrc mode hook
+│   ├── run_onchange_after_70-fonts.sh.tmpl              # JetBrainsMono Nerd Font
+│   ├── run_once_after_80-ssh-key.sh.tmpl                # optional SSH key (asks first)
+│   └── run_onchange_after_85-bashrc-hook.sh.tmpl        # keep-your-bashrc mode hook
 ├── .devcontainer/                     # VS Code Dev Container + Codespaces config
-│   ├── Dockerfile
-│   └── devcontainer.json
+├── .github/workflows/ci.yml           # shellcheck + template rendering matrix
 ├── dot_bashrc                         # → ~/.bashrc        (skipped if you keep your own)
+├── dot_blerc                          # → ~/.blerc         (only when enableBle)
+├── dot_bash_carapace                  # → ~/.bash_carapace (carapace init + ble.sh completer)
 ├── dot_gitconfig.tmpl                 # → ~/.gitconfig     (identity, delta, diffnav pager)
-├── dot_bash_logout                    # → ~/.bash_logout
-├── dot_bash_carapace                  # → ~/.bash_carapace
-├── dot_profile                        # → ~/.profile
-├── dot_inputrc                        # → ~/.inputrc
-├── dot_vimrc                          # → ~/.vimrc
+├── dot_bash_logout, dot_profile, dot_inputrc, dot_vimrc
 ├── dot_config/
 │   ├── mise/config.toml               # → ~/.config/mise/config.toml   (cross-distro tools)
 │   ├── starship.toml.tmpl             # → ~/.config/starship.toml      (gcloud-ADC opt-in)
-│   ├── carapace/.keep                 # placeholder
+│   ├── carapace/specs/dotfiles.yaml   # completion spec for the `dotfiles` command
 │   ├── tmux/tmux.conf                 # → ~/.config/tmux/tmux.conf
-│   ├── dotfiles/shell.sh.tmpl         # → ~/.config/dotfiles/shell.sh  (tool integrations, typo fixes)
+│   ├── dotfiles/shell.sh.tmpl         # → ~/.config/dotfiles/shell.sh  (all shell integrations)
 │   └── gh-dash/config.yml
-├── dot_local/bin/executable_wsl-open  # → ~/.local/bin/wsl-open (WSL → Windows browser)
-├── setup                              # Bootstrap script (curl-able)
+├── dot_local/bin/
+│   ├── executable_dotfiles            # → ~/.local/bin/dotfiles (day-to-day CLI)
+│   └── executable_wsl-open            # → ~/.local/bin/wsl-open (WSL → Windows browser)
+├── setup                              # Bootstrap script (curl-able; `--existing` mode)
 ├── LICENSE                            # MIT
 └── README.md
 ```
@@ -188,16 +190,24 @@ run (WSL Ubuntu, Arch) is still worth doing after big changes.
 - **Shell**: `bash` with [Starship](https://starship.rs/) prompt (custom
   multi-segment theme with directory / git / gcloud / language segments).
 - **Completion**: [carapace](https://carapace.sh/) bridges `zsh` / `fish` /
-  `bash` / `inshellisense` completers.
+  `bash` / `inshellisense` completers. With ble.sh the Tab menu shows
+  `name : description` for subcommands, flags and values wherever carapace has
+  descriptions (terraform, git, kubectl, docker…), and plain columns elsewhere
+  (gcloud, files). Single-dash flags list before `--` flags.
+- **zsh-style bash** (opt-in, `enableBle`): grey autosuggestions, green/red
+  command colouring, a navigable Tab menu — see [Shell features](#shell-features).
 - **Editor**: `vim` with sane defaults (relative numbers, 2-space indent,
   persistent undo, system clipboard, `jk` → Esc).
-- **Smart cd**: [`zoxide`](https://github.com/ajeetdsouza/zoxide) bound to `cd`.
+- **Smart cd**: `cd` is a small wrapper: a real path does a normal `cd`;
+  anything else is a [`zoxide`](https://github.com/ajeetdsouza/zoxide) fuzzy jump
+  that prints where it landed (`Error: Directory not found` on a miss).
 - **Fuzzy finder**: `fzf` via `fzf --bash` (Ctrl-R history, Ctrl-T files,
   Alt-C cd). Carapace is sourced afterwards so it still owns tab completion.
 - **GitHub UX**: `gh` CLI with `gh-dash` (PR/issue dashboard) and
   `gh-enhance` (PR review TUI bound to `T`).
 - **K8s**: `kubectl` + `helm` + `kustomize` (all via mise — no snap needed).
-- **Terminal extras**: `pay-respects` (command correction → `f`),
+- **Terminal extras**: `pay-respects` (command correction → `f`; also suggests on
+  command-not-found),
   `gum` (interactive prompts), `delta` (git diff viewer), `diffnav`
   (git diff TUI), `lazygit`.
 - **Modern CLI**: `ls`/`ll`/`la`/`l` are functions around `eza`, `cat` wraps
@@ -211,6 +221,12 @@ run (WSL Ubuntu, Arch) is still worth doing after big changes.
   `lt` (eza tree), `ff`/`eff` (fzf + bat preview), `open` (xdg-open / Windows browser on WSL).
 - **tmux**: portable `~/.config/tmux/tmux.conf` (prefix `Ctrl-Space`, vi copy mode,
   Alt-based window/pane keys, mouse, minimal theme).
+- **History**: 100k lines, timestamps, shared across terminals, and `!!`-style
+  expansions are shown for editing before they run (`histverify`).
+- **Man pages** are coloured through `bat`.
+- **Typo fixes**: `terrafrom`, `terrrafrom`, `terrafomr` → `terraform`,
+  `conosle` → `console`, `appply` → `apply`, `glcodu` → `gcloud`. Handled when a
+  command is not found (not aliases), so they never pollute completion.
 - **Python**: `python` + [`uv`](https://docs.astral.sh/uv/) via mise.
 
 ## Customization
@@ -222,24 +238,17 @@ run (WSL Ubuntu, Arch) is still worth doing after big changes.
 - `gitPull` — `ff` (fast-forward only, safest; default), `rebase` (replay local
   commits on top of the remote, linear history, rewrites local commits) or `merge`
   (merge commit on divergence, preserves history). Written to `pull.*` in `~/.gitconfig`.
-- `manageBashrc` — `false` keeps your own `~/.bashrc`: chezmoi then only
+- `manageBashrc` — `no` keeps your own `~/.bashrc`: chezmoi then only
   installs `~/.config/dotfiles/shell.sh` (mise, starship, zoxide, fzf, carapace,
   pay-respects, typo fixes) and appends a one-line hook to your bashrc.
 - `enableBle` — `true` installs [ble.sh](https://github.com/akinomyoga/ble.sh)
-  (no root, any distro) for zsh-style behaviour in bash: greyed autosuggestions
-  from history (→ / End accepts), commands coloured green when valid and red
-  when not, and a Tab menu you walk with Tab / Shift-Tab / arrows. Settings live
-  in `~/.blerc`. **Default: `false`.** Switch off on one machine with
-  `touch ~/.config/dotfiles/no-ble`. With ble.sh: **Alt-S** toggles `sudo` in
-  front of the line (or the last command), **Ctrl-X c** copies the line, Up/Down search history for what you've typed
-  (Ctrl-R stays the fzf search), and brackets/quotes auto-close.
-- Shell extras (always on): `cpwd` / `cpf <file>` copy to the clipboard, and a
-  desktop notification (a Windows balloon on WSL) when a command runs longer
-  than `BGNOTIFY_THRESHOLD` seconds (default 30). Disable with
-  `touch ~/.config/dotfiles/no-bgnotify`.
-- `enableGcloudAdc` — when `true`, the starship prompt displays the email
+  (no root, any distro) for zsh-style behaviour in bash; see
+  [Shell features](#shell-features). Settings live in `~/.blerc`.
+  **Default: `no`.** Switch off on one machine with
+  `touch ~/.config/dotfiles/no-ble`.
+- `enableGcloudAdc` — when `yes`, the starship prompt displays the email
   from `~/.config/gcloud/application_default_credentials.json`.
-  **Default: `false`** to avoid leaking service-account emails in
+  **Default: `no`** to avoid leaking service-account emails in
   screenshots / screencasts / pair-programming sessions.
 
 It also auto-detects:
@@ -256,10 +265,46 @@ To re-run the prompts:
 chezmoi init        # re-prompts; existing answers can be edited in ~/.config/chezmoi/chezmoi.toml
 ```
 
+Questions added to the repo later are asked automatically by `dotfiles sync`
+(it runs `chezmoi init` when your config lacks a key), so older installs pick up
+new options instead of silently skipping them.
+
+## Shell features
+
+**Always on** (any shell, no ble.sh needed):
+
+- `cpwd` copies the current directory, `cpf <file>` a file's contents, using
+  `wl-copy` / `xclip` / `xsel` / `pbcopy`, or `clip.exe` on WSL.
+- A desktop notification (a Windows balloon on WSL) when a command runs longer
+  than `BGNOTIFY_THRESHOLD` seconds (default 30), saying done or failed with the
+  exit code. Interactive tools (vim, ssh, less…) are skipped. Disable with
+  `touch ~/.config/dotfiles/no-bgnotify`.
+- `f` after a failed command suggests a fix ([pay-respects](https://github.com/iffse/pay-respects)).
+- `~/.bashrc.local` for machine-only tweaks (sourced last, never synced).
+
+**With ble.sh** (`enableBle`):
+
+| Feature | How it works |
+| --- | --- |
+| Autosuggestions | Grey text from history as you type; **→** or **End** accepts. History only, so suggestions are never your typo fixes. |
+| Syntax colouring | Valid commands green, unknown commands red. |
+| Tab menu | First Tab inserts the common prefix, second opens the menu; Tab / Shift-Tab / arrows move, Enter picks. |
+| Flag descriptions | Menu rows read `name : description` where carapace provides them. |
+| History search | **Up/Down** step through lines containing what you typed; **Ctrl-R** is the fzf history search (Ctrl-T files, Alt-C cd still work). |
+| Autopair | `(` `[` `{` `"` `'` insert the closer; typing the closer steps over it. |
+| `sudo` toggle | **Alt-S** puts `sudo` in front of the line, or of the last command when the line is empty; again removes it. |
+| Copy line | **Ctrl-X c** copies the current command line. |
+
+The fzf `**<Tab>` fuzzy completion is intentionally not enabled: it switches the
+Tab menu to a different layout.
+
 ## Day-to-day
 
 The `dotfiles` command (installed to `~/.local/bin`) wraps the chezmoi + mise
-workflow; run `dotfiles help` for the full list:
+workflow; run `dotfiles help` for the full list. It has Tab completion with
+descriptions through a carapace spec (`dotfiles <Tab>`, `dotfiles add-tool <Tab>`
+completes mise tool names). Confirmations are typed `yes`/`no` + Enter; `-y`
+accepts every default.
 
 ```bash
 dotfiles status            # repo ahead/behind, local edits, pending applies, missing tools
@@ -272,6 +317,12 @@ dotfiles init              # add tools/configs to a machine you already use (pic
 dotfiles notice off        # silence the weekly update notice (on = bring it back)
 dotfiles reset             # undo what the dotfiles set up (asks first)
 ```
+
+`dotfiles sync` also asks any new config options (see Customization), and
+`dotfiles init` → *tools* marks tools you already have from apt/pacman/snap
+(`jq@latest (already installed via apt: /usr/bin/jq)`). Picking one installs the
+mise version and offers to remove the system copy (default no, and the package
+manager asks again).
 
 ### Weekly update notice
 
