@@ -51,7 +51,7 @@ eza        = "latest"   # modern ls (wrapped by ls/ll/la/l functions)
 ripgrep    = "latest"   # `rg` — fast recursive search (not a grep drop-in)
 fd         = "latest"   # friendlier `find`; also feeds fzf
 
-"aqua:iffse/pay-respects" = "latest" # `fuck` command correction (maintained successor to thefuck)
+"aqua:iffse/pay-respects" = "latest" # `f` command correction (maintained successor to thefuck)
 
 # Not in the mise registry — pulled straight from GitHub releases.
 "github:dlvhdr/diffnav" = "latest"   # git diff TUI

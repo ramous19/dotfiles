@@ -110,12 +110,12 @@ Version policy in `mise/config.toml`: infra tools (`terraform`, `kubectl`,
 break Terraform state compatibility or cause kubectl/helm API skew against live
 clusters. Everything else tracks `latest`.
 
-### `fuck` is pay-respects
+### `f` is pay-respects
 
 `thefuck` is unmaintained and breaks on Python ≥ 3.12, so command correction is
 now [`pay-respects`](https://github.com/iffse/pay-respects) (a native Rust
-binary from mise — fast start-up, no instant-mode hack needed). The `fuck`
-alias is unchanged. The setup script removes a leftover `uv tool` thefuck.
+binary from mise — fast start-up, no instant-mode hack needed). The command is now `f`
+(was `fuck`; run `f` after a failed command). The setup script removes a leftover `uv tool` thefuck.
 
 ### Migrating off Homebrew
 
@@ -197,7 +197,7 @@ run (WSL Ubuntu, Arch) is still worth doing after big changes.
 - **GitHub UX**: `gh` CLI with `gh-dash` (PR/issue dashboard) and
   `gh-enhance` (PR review TUI bound to `T`).
 - **K8s**: `kubectl` + `helm` + `kustomize` (all via mise — no snap needed).
-- **Terminal extras**: `pay-respects` (command correction → `fuck`),
+- **Terminal extras**: `pay-respects` (command correction → `f`),
   `gum` (interactive prompts), `delta` (git diff viewer), `diffnav`
   (git diff TUI), `lazygit`.
 - **Modern CLI**: `ls`/`ll`/`la`/`l` are functions around `eza`, `cat` wraps
@@ -224,7 +224,7 @@ run (WSL Ubuntu, Arch) is still worth doing after big changes.
   (merge commit on divergence, preserves history). Written to `pull.*` in `~/.gitconfig`.
 - `manageBashrc` — `false` keeps your own `~/.bashrc`: chezmoi then only
   installs `~/.config/dotfiles/shell.sh` (mise, starship, zoxide, fzf, carapace,
-  fuck, typo fixes) and appends a one-line hook to your bashrc.
+  pay-respects, typo fixes) and appends a one-line hook to your bashrc.
 - `enableBle` — `true` installs [ble.sh](https://github.com/akinomyoga/ble.sh)
   (no root, any distro) for zsh-style behaviour in bash: greyed autosuggestions
   from history (→ / End accepts), commands coloured green when valid and red

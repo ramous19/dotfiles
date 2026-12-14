@@ -70,5 +70,5 @@ fi
 export VISUAL=vim
 export EDITOR="$VISUAL"
 
-# ─── Tool integrations (mise, starship, zoxide, fzf, carapace, fuck, …) ──────
+# ─── Tool integrations (mise, starship, zoxide, fzf, carapace, pay-respects, …) ──────
 [ -f ~/.config/dotfiles/shell.sh ] && . ~/.config/dotfiles/shell.sh

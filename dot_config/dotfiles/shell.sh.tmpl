@@ -1,5 +1,5 @@
 # ~/.config/dotfiles/shell.sh — managed by chezmoi
-# Tool integrations only (PATH, mise, starship, zoxide, fzf, carapace, fuck,
+# Tool integrations only (PATH, mise, starship, zoxide, fzf, carapace, pay-respects,
 # typo aliases). Sourced from ~/.bashrc — either the one chezmoi manages, or
 # your own when you chose to keep it (see `manageBashrc` in .chezmoi.toml.tmpl).
 
@@ -93,7 +93,7 @@ fi
 # ─── pay-respects — command correction (maintained successor to thefuck) ─────
 # Native binary, so no Python start-up cost on every prompt.
 if command -v pay-respects >/dev/null 2>&1; then
-  eval "$(pay-respects bash --alias fuck)"
+  eval "$(pay-respects bash)"
 fi
 
 # ─── Modern replacements (only when installed) ───────────────────────────────
