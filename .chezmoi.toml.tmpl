@@ -4,11 +4,20 @@
 
 {{- $gitName := promptStringOnce . "gitName" "Full name for git commits" "" -}}
 {{- $gitEmail := promptStringOnce . "gitEmail" "Email for git commits" "" -}}
-{{- $enableGcloudAdc := promptBoolOnce . "enableGcloudAdc" "Show gcloud ADC account in starship prompt? (leaks service-account email in screenshots)" false -}}
+{{- $enableGcloudAdcRaw := promptStringOnce . "enableGcloudAdc" "Show gcloud ADC account in starship prompt? (leaks service-account email in screenshots) Type yes or no, then press Enter" "no" | printf "%v" | lower | trim -}}
+{{- $enableGcloudAdc := false -}}
+{{- if has $enableGcloudAdcRaw (list "yes" "y" "true") -}}{{- $enableGcloudAdc = true -}}
+{{- else if not (has $enableGcloudAdcRaw (list "no" "n" "false")) -}}{{- fail (printf "enableGcloudAdc must be yes or no (got %q)" $enableGcloudAdcRaw) -}}{{- end -}}
 
-{{- $manageBashrc := promptBoolOnce . "manageBashrc" "Let chezmoi manage your whole ~/.bashrc? (no = keep yours, only add the tool integrations)" true -}}
+{{- $manageBashrcRaw := promptStringOnce . "manageBashrc" "Let chezmoi manage your whole ~/.bashrc? (no = keep yours, only add the tool integrations) Type yes or no, then press Enter" "yes" | printf "%v" | lower | trim -}}
+{{- $manageBashrc := false -}}
+{{- if has $manageBashrcRaw (list "yes" "y" "true") -}}{{- $manageBashrc = true -}}
+{{- else if not (has $manageBashrcRaw (list "no" "n" "false")) -}}{{- fail (printf "manageBashrc must be yes or no (got %q)" $manageBashrcRaw) -}}{{- end -}}
 
-{{- $enableBle := promptBoolOnce . "enableBle" "Install ble.sh for zsh-style autosuggestions, command colouring and a completion menu?" false -}}
+{{- $enableBleRaw := promptStringOnce . "enableBle" "Install ble.sh for zsh-style autosuggestions, command colouring and a completion menu? Type yes or no, then press Enter" "no" | printf "%v" | lower | trim -}}
+{{- $enableBle := false -}}
+{{- if has $enableBleRaw (list "yes" "y" "true") -}}{{- $enableBle = true -}}
+{{- else if not (has $enableBleRaw (list "no" "n" "false")) -}}{{- fail (printf "enableBle must be yes or no (got %q)" $enableBleRaw) -}}{{- end -}}
 
 {{- $gitPull := promptStringOnce . "gitPull" `What should "git pull" do when your branch and the remote have both moved?
   ff     - fast-forward only. Pull succeeds only if your branch has no local commits the

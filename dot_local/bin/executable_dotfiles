@@ -69,22 +69,32 @@ EOF
 # ─── helpers ────────────────────────────────────────────────────────────────
 need() { have "$1" || die "$1 not found on PATH."; }
 
+# ask_yn "question" [y|n] — typed answer (yes/no) confirmed with Enter; empty = default.
+ask_yn() {
+  local q="$1" def="${2:-y}" a hint
+  hint="yes/no, default $([ "$def" = n ] && echo no || echo yes)"
+  while :; do
+    read -rp "$q [$hint] " a </dev/tty || return 1
+    a="$(printf '%s' "$a" | tr '[:upper:]' '[:lower:]')"
+    case "$a" in
+      "")        [ "$def" = y ]; return ;;
+      y|yes)     return 0 ;;
+      n|no)      return 1 ;;
+      *)         echo "  Please type yes or no, then press Enter." ;;
+    esac
+  done
+}
+
 # confirm "question" [y|n]  — default answer is the 2nd arg (default y)
 confirm() {
-  local q="$1" def="${2:-y}" a
   (( YES )) && return 0
-  if have gum && [ -t 1 ]; then
-    if [ "$def" = n ]; then gum confirm --default=false "$q"; else gum confirm "$q"; fi
-    return
-  fi
-  read -rp "$q [$([ "$def" = n ] && echo y/N || echo Y/n)] " a </dev/tty || return 1
-  if [ "$def" = n ]; then [[ $a =~ ^[Yy] ]]; else [[ ! $a =~ ^[Nn] ]]; fi
+  ask_yn "$1" "${2:-y}"
 }
 
 # pick — read labels on stdin, print the chosen ones.
 # All preselected, unless PICK_NONE=1 (then nothing is, and -y selects nothing).
 pick() {
-  local items=() l a sel=(--selected='*')
+  local items=() l sel=(--selected='*')
   mapfile -t items
   [ "${#items[@]}" -gt 0 ] || return 0
   [ "${PICK_NONE:-0}" = 1 ] && sel=()
@@ -98,11 +108,9 @@ pick() {
   fi
   for l in "${items[@]}"; do
     if [ "${PICK_NONE:-0}" = 1 ]; then
-      read -rp "  $l — include? [y/N] " a </dev/tty || return 1
-      [[ $a =~ ^[Yy] ]] && printf '%s\n' "$l"
+      ask_yn "  $l — include?" n && printf '%s\n' "$l"
     else
-      read -rp "  $l — include? [Y/n] " a </dev/tty || return 1
-      [[ $a =~ ^[Nn] ]] || printf '%s\n' "$l"
+      ask_yn "  $l — include?" y && printf '%s\n' "$l"
     fi
   done
   return 0
@@ -276,6 +284,22 @@ cmd_status() {
 }
 
 # ─── sync ───────────────────────────────────────────────────────────────────
+# Config questions added to the repo after this machine was set up are never
+# asked by `chezmoi apply`; detect them and run `chezmoi init` to ask now.
+ensure_new_options() {
+  local key missing=()
+  while read -r key; do
+    [ "$(chezmoi execute-template "{{ hasKey . \"$key\" }}" 2>/dev/null)" = "true" ] || missing+=("$key")
+  done < <(grep -oE 'prompt[A-Za-z]*Once \. "[A-Za-z]+"' "$SRC/.chezmoi.toml.tmpl" | sed -E 's/.*"([A-Za-z]+)"/\1/')
+  [ "${#missing[@]}" -gt 0 ] || return 0
+  log "New options in the repo that this machine hasn't answered yet: ${missing[*]}"
+  if (( YES )); then
+    chezmoi init --promptDefaults >/dev/null 2>&1 || chezmoi init || warn "chezmoi init failed."
+  else
+    chezmoi init || warn "chezmoi init failed; new options stay at their defaults."
+  fi
+}
+
 cmd_sync() {
   init_src
   repo_position
@@ -296,6 +320,7 @@ cmd_sync() {
     log "Repo is up to date with the remote."
   fi
 
+  ensure_new_options
   scan_state
   if [ "${#PENDING[@]}" -eq 0 ] && [ "$SCRIPTS" -eq 0 ]; then
     log "Nothing to apply — $HOME already matches the repo."
