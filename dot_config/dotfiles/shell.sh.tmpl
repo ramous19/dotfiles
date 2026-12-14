@@ -170,6 +170,60 @@ command_not_found_handle() {
   fi
 }
 
+# ─── Clipboard helpers (zsh copypath / copyfile style) ───────────────────────
+# clip reads stdin; cpwd copies the current directory, cpf <file> a file's contents.
+clip() {
+  if   command -v wl-copy  >/dev/null 2>&1 && [ -n "${WAYLAND_DISPLAY-}" ]; then wl-copy
+  elif command -v clip.exe >/dev/null 2>&1; then clip.exe
+  elif command -v xclip    >/dev/null 2>&1 && [ -n "${DISPLAY-}" ]; then xclip -selection clipboard
+  elif command -v xsel     >/dev/null 2>&1 && [ -n "${DISPLAY-}" ]; then xsel --clipboard --input
+  elif command -v pbcopy   >/dev/null 2>&1; then pbcopy
+  else echo "clip: no clipboard tool found (wl-copy, xclip, xsel, clip.exe)" >&2; return 1
+  fi
+}
+cpwd() { printf '%s' "$PWD" | clip && echo "Copied: $PWD"; }
+cpf()  { [ -f "${1-}" ] || { echo "usage: cpf <file>" >&2; return 1; }; clip < "$1" && echo "Copied contents of $1"; }
+
+# ─── Long-running command notifications (zsh bgnotify style) ─────────────────
+# A desktop notification when a command that ran longer than BGNOTIFY_THRESHOLD
+# seconds (default 30) finishes. Disable with: touch ~/.config/dotfiles/no-bgnotify
+if [[ $- == *i* && ! -e ~/.config/dotfiles/no-bgnotify ]]; then
+  __bgn_notify() {
+    local title="$1" body="$2"
+    if command -v powershell.exe >/dev/null 2>&1 && [ -n "${WSL_DISTRO_NAME-}" ]; then
+      powershell.exe -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms; \$n = New-Object System.Windows.Forms.NotifyIcon; \$n.Icon = [System.Drawing.SystemIcons]::Information; \$n.Visible = \$true; \$n.ShowBalloonTip(5000, '${title//\'/}', '${body//\'/}', 'Info'); Start-Sleep -Seconds 6; \$n.Dispose()" >/dev/null 2>&1 &
+      disown 2>/dev/null
+    elif command -v notify-send >/dev/null 2>&1 && [ -n "${DISPLAY-}${WAYLAND_DISPLAY-}" ]; then
+      notify-send "$title" "$body" >/dev/null 2>&1
+    else
+      printf '\a'
+    fi
+  }
+  # PS0 runs just before each command starts; ${v:=…} records the start time.
+  PS0='${__bgn_start:=$SECONDS}'
+  __bgn_post() {
+    local rc=$? start=${__bgn_start-} cmd secs
+    unset __bgn_start
+    [[ -n $start ]] || return $rc
+    secs=$(( SECONDS - start ))
+    if (( secs >= ${BGNOTIFY_THRESHOLD:-30} )); then
+      cmd="$(HISTTIMEFORMAT= history 1 | sed -E 's/^ *[0-9]+ +//')"
+      case "${cmd%% *}" in
+        vim|nvim|vi|less|man|top|htop|btop|ssh|tmux|lazygit|watch|tail|fzf|nano) return $rc ;;
+      esac
+      if (( rc == 0 )); then __bgn_notify "Done in ${secs}s" "$cmd"
+      else __bgn_notify "Failed (exit $rc) after ${secs}s" "$cmd"; fi
+    fi
+    return $rc
+  }
+  # First in the chain so $? still holds the command's exit status.
+  if [[ "$(declare -p PROMPT_COMMAND 2>/dev/null)" == "declare -a"* ]]; then
+    PROMPT_COMMAND=(__bgn_post "${PROMPT_COMMAND[@]}")
+  else
+    PROMPT_COMMAND="__bgn_post${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
+  fi
+fi
+
 # ─── Weekly dotfiles update notice ───────────────────────────────────────────
 # Sundays only, at most once per day, one line, and only if the repo has news.
 # Silence it with `dotfiles notice off` (re-enable with `dotfiles notice on`).
